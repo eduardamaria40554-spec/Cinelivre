@@ -3,7 +3,7 @@ set -euo pipefail
 SDK="$ANDROID_HOME"
 export PATH="$SDK/emulator:$SDK/platform-tools:$SDK/cmdline-tools/latest/bin:$PATH"
 if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
-  sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+  sudo chown "$(id -u):$(id -g)" /dev/kvm
 fi
 IMG='system-images;android-34;google_apis;x86_64'
 sdkmanager --install emulator platform-tools "$IMG" > "$RUNNER_TEMP/sdk.log" || { tail -15 "$RUNNER_TEMP/sdk.log"; exit 1; }
