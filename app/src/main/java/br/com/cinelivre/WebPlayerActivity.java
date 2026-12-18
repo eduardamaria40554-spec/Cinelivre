@@ -1,0 +1,230 @@
+package br.com.cinelivre;
+
+import android.app.*;
+import android.content.*;
+import android.content.res.Configuration;
+import android.graphics.*;
+import android.net.Uri;
+import android.os.*;
+import android.view.*;
+import android.webkit.*;
+import android.widget.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import org.json.JSONTokener;
+
+/** Only trusted, same-site top-level pages are opened in this non-exported activity. */
+public final class WebPlayerActivity extends Activity {
+    static final String URL="page", NAME="name";
+    private static final int DARK=0xff101116, ACCENT=0xffff6177;
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private FrameLayout root, content;
+    private LinearLayout bar;
+    private TextView title,mode,info;
+    private ProgressBar progress;
+    WebView web;
+    private View custom;
+    private WebChromeClient.CustomViewCallback customCallback;
+    private boolean focus,wide,failed;
+    private String focusScript,collectScript,start,initialName,active;
+    private int navigation;
+    private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    private TextView button(String label,Runnable onTap){
+        TextView b=new TextView(this);
+        b.setText(label);b.setTextSize(14);b.setTypeface(Typeface.DEFAULT_BOLD);b.setTextColor(ACCENT);
+        b.setGravity(Gravity.CENTER);b.setPadding(dp(10),0,dp(10),0);b.setMinWidth(dp(46));
+        b.setOnClickListener(v->onTap.run());b.setBackgroundResource(android.R.drawable.list_selector_background);
+        return b;
+    }
+    private String read(String file)throws IOException{
+        try(InputStream in=getAssets().open(file);ByteArrayOutputStream out=new ByteArrayOutputStream()){
+            byte[] buf=new byte[2048];int n;
+            while((n=in.read(buf))>0)out.write(buf,0,n);
+            return out.toString(StandardCharsets.UTF_8.name());
+        }
+    }
+    @Override protected void onCreate(Bundle saved){
+        super.onCreate(saved);
+        start=getIntent().getStringExtra(URL);initialName=getIntent().getStringExtra(NAME);
+        if(!SiteCatalog.owns(start)){finish();return;}
+        try{focusScript=read("focus.js");collectScript=read("collect.js");}
+        catch(IOException e){finish();return;}
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        root=new FrameLayout(this);root.setBackgroundColor(DARK);root.setFitsSystemWindows(true);
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);root.addView(box,new FrameLayout.LayoutParams(-1,-1));
+        bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);
+        TextView close=button("‹",this::finish);close.setTextSize(32);close.setContentDescription("Voltar ao catálogo");
+        bar.addView(close,new LinearLayout.LayoutParams(-2,-1));
+        title=new TextView(this);title.setTextSize(15);title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(Color.WHITE);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        title.setText(initialName);
+        bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        mode=button("Página",this::switchMode);bar.addView(mode,new LinearLayout.LayoutParams(-2,-1));
+        TextView more=button("⋮",this::options);more.setTextSize(24);more.setContentDescription("Opções de reprodução");
+        bar.addView(more,new LinearLayout.LayoutParams(-2,-1));box.addView(bar,new LinearLayout.LayoutParams(-1,dp(50)));
+        progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(100);
+        box.addView(progress,new LinearLayout.LayoutParams(-1,dp(3)));
+        info=button("",()->{if(failed)load(active);else switchMode();});
+        info.setTextSize(13);info.setPadding(dp(14),dp(11),dp(14),dp(11));info.setVisibility(View.GONE);box.addView(info,new LinearLayout.LayoutParams(-1,-2));
+        content=new FrameLayout(this);box.addView(content,new LinearLayout.LayoutParams(-1,0,1));
+        setContentView(root);
+        try {web=new WebView(this);}catch(RuntimeException e){
+            new AlertDialog.Builder(this).setMessage("O Android não conseguiu iniciar o WebView. Atualize o Android System WebView e reabra o aplicativo.").setOnDismissListener(d->finish()).setPositiveButton("OK",null).show();return;
+        }
+        content.addView(web,new FrameLayout.LayoutParams(-1,-1));
+        web.setBackgroundColor(Color.BLACK);
+        WebSettings s=web.getSettings();
+        s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);
+        s.setGeolocationEnabled(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(true);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSafeBrowsingEnabled(true);
+        s.setUseWideViewPort(true);s.setLoadWithOverviewMode(true);s.setMediaPlaybackRequiresUserGesture(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
+        web.setDownloadListener((url,agent,disposition,type,length)->notifyUser("Download externo bloqueado."));
+        web.setWebChromeClient(new Chrome());web.setWebViewClient(new Pages());
+        load(start);
+    }
+    private void notifyUser(String m){Toast.makeText(this,m,Toast.LENGTH_SHORT).show();}
+    private void load(String url){
+        if(!SiteCatalog.owns(url)||web==null)return;
+        active=url;failed=false;info.setVisibility(View.GONE);web.setVisibility(View.VISIBLE);
+        title.setText(url.equals(start)?initialName:SiteCatalog.detail(url)?SiteCatalog.label(url):"GoFilmes");
+        web.loadUrl(url);
+    }
+    private void options(){
+        if(web==null)return;
+        new AlertDialog.Builder(this).setTitle("GoFilmes").setItems(new String[]{
+            wide?"Sair da tela cheia":"Tela cheia","Recarregar","Abrir página inicial","Voltar ao catálogo"
+        },(d,i)->{
+            if(i==0){wide=!wide;fullscreen();}
+            if(i==1)load(active);
+            if(i==2)load(SiteCatalog.HOME);
+            if(i==3)finish();
+        }).show();
+    }
+    private void fullscreen(){
+        boolean full=wide||custom!=null;
+        bar.setVisibility(full?View.GONE:View.VISIBLE);
+        root.setFitsSystemWindows(!full);root.requestApplyInsets();
+        getWindow().getDecorView().setSystemUiVisibility(full?
+                View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_STABLE:View.SYSTEM_UI_FLAG_VISIBLE);
+    }
+    private void hideCustom(){
+        if(custom==null)return;
+        root.removeView(custom);custom=null;
+        WebChromeClient.CustomViewCallback cb=customCallback;customCallback=null;
+        if(cb!=null)cb.onCustomViewHidden();
+        fullscreen();
+    }
+    @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);fullscreen();}
+    private void switchMode(){
+        if(web==null)return;
+        if(failed){load(active);return;}
+        if(!SiteCatalog.detail(active)){collect();return;}
+        info.setVisibility(View.GONE);navigation++;
+        if(focus){
+            focus=false;mode.setText("Player");
+            web.evaluateJavascript("(function(){document.getElementById('cl-player-layout')?.remove();document.querySelectorAll('[data-cl-target],[data-cl-full]').forEach(n=>{n.removeAttribute('data-cl-full');n.removeAttribute('data-cl-target')});})()",null);
+        }else{
+            focus=true;mode.setText("Página");locate(navigation,0);
+        }
+    }
+    private void locate(int ticket,int attempt){
+        if(ticket!=navigation||web==null||failed||!focus||!SiteCatalog.detail(web.getUrl()))return;
+        web.evaluateJavascript(focusScript,answer->{
+            if(ticket!=navigation||web==null||failed||!focus)return;
+            if("true".equals(answer)){info.setVisibility(View.GONE);return;}
+            if(attempt<6)handler.postDelayed(()->locate(ticket,attempt+1),800);
+            else{
+                focus=false;mode.setText("Player");info.setText("Não localizei o player. Toque aqui para procurar de novo ou use a página abaixo.");info.setVisibility(View.VISIBLE);
+            }
+        });
+    }
+    private void collect(){
+        if(web==null||!SiteCatalog.owns(web.getUrl()))return;
+        final String url=web.getUrl();final int ticket=navigation;
+        mode.setEnabled(false);
+        web.evaluateJavascript(collectScript,value->{
+            mode.setEnabled(true);
+            if(ticket!=navigation||web==null)return;
+            try{
+                Object html=new JSONTokener(value).nextValue();
+                if(!(html instanceof String)||((String)html).isEmpty())throw new IOException();
+                SourceImporter.Result page=SiteCatalog.parse((String)html,url);
+                if(page.entries.length()==0)throw new IOException();
+                String data=page.entries.toString();
+                if(data.length()>220000){notifyUser("Muitos itens nesta tela. Tente uma pesquisa mais específica.");return;}
+                setResult(RESULT_OK,new Intent().putExtra("cards",data).putExtra("next",page.next).putExtra(URL,url));finish();
+            }catch(Exception e){notifyUser("Nenhum cartão nesta tela. Vá à lista de filmes ou séries e toque em Coletar.");}
+        });
+    }
+    private void error(String msg){
+        failed=true;navigation++;progress.setVisibility(View.GONE);
+        web.stopLoading();web.setVisibility(View.INVISIBLE);
+        info.setText(msg+"\nToque para tentar novamente.");info.setVisibility(View.VISIBLE);
+        if(wide){wide=false;fullscreen();}
+    }
+    private final class Pages extends WebViewClient {
+        @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
+            String u=r.getUrl().toString();
+            if(r.isForMainFrame())return !SiteCatalog.owns(u);
+            String scheme=r.getUrl().getScheme();
+            return !("https".equalsIgnoreCase(scheme)||"about:blank".equals(u)||"blob".equalsIgnoreCase(scheme));
+        }
+        @Override public void onPageStarted(WebView v,String url,Bitmap icon){
+            if(!SiteCatalog.owns(url)){v.stopLoading();return;}
+            navigation++;active=url;failed=false;focus=SiteCatalog.detail(url);
+            mode.setText(focus?"Página":"Coletar");mode.setEnabled(true);info.setVisibility(View.GONE);
+            title.setText(url.equals(start)?initialName:focus?SiteCatalog.label(url):"GoFilmes");
+            progress.setVisibility(View.VISIBLE);progress.setProgress(0);
+        }
+        @Override public void onPageFinished(WebView v,String url){
+            if(web==null||failed||!SiteCatalog.owns(url)||!url.equals(v.getUrl()))return;
+            progress.setVisibility(View.GONE);
+            if(focus)locate(navigation,0);
+        }
+        @Override public void onReceivedError(WebView v,WebResourceRequest request,WebResourceError error){
+            if(request.isForMainFrame()&&web!=null)error("Falha ao abrir o site ("+error.getErrorCode()+"). Verifique a conexão e tente novamente.");
+        }
+        @Override public void onReceivedHttpError(WebView v,WebResourceRequest request,WebResourceResponse response){
+            if(request.isForMainFrame()&&web!=null){
+                if(response.getStatusCode()==403||response.getStatusCode()==503){
+                    info.setText("O site retornou HTTP "+response.getStatusCode()+". Confira a página ou volte ao catálogo.");
+                    info.setVisibility(View.VISIBLE);focus=false;mode.setText(SiteCatalog.detail(active)?"Player":"Coletar");
+                }else error("O site retornou HTTP "+response.getStatusCode()+".");
+            }
+        }
+        @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){
+            if(web!=null){web=null;content.removeView(v);v.destroy();}
+            notifyUser("O WebView encerrou o player. Abra o título novamente.");finish();return true;
+        }
+    }
+    private final class Chrome extends WebChromeClient {
+        @Override public void onProgressChanged(WebView v,int n){progress.setProgress(n);if(n>=100)progress.setVisibility(View.GONE);}
+        @Override public void onShowCustomView(View v,CustomViewCallback cb){
+            if(custom!=null){cb.onCustomViewHidden();return;}
+            custom=v;customCallback=cb;v.setBackgroundColor(Color.BLACK);
+            root.addView(v,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));fullscreen();
+        }
+        @Override public void onHideCustomView(){hideCustom();}
+        @Override public void onPermissionRequest(PermissionRequest request){request.deny();}
+        @Override public boolean onCreateWindow(WebView v,boolean dialog,boolean gesture,Message msg){return false;}
+        @Override public boolean onJsAlert(WebView v,String url,String message,JsResult r){r.cancel();return true;}
+        @Override public boolean onJsConfirm(WebView v,String url,String message,JsResult r){r.cancel();return true;}
+        @Override public boolean onJsPrompt(WebView v,String url,String m,String val,JsPromptResult r){r.cancel();return true;}
+    }
+    @Override public void onBackPressed(){
+        if(custom!=null)hideCustom();
+        else if(wide){wide=false;fullscreen();}
+        else if(web!=null&&web.canGoBack()&&!SiteCatalog.detail(start))web.goBack();
+        else finish();
+    }
+    @Override protected void onPause(){if(web!=null)web.onPause();super.onPause();}
+    @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();}
+    @Override protected void onDestroy(){
+        navigation++;handler.removeCallbacksAndMessages(null);hideCustom();
+        if(web!=null){WebView v=web;web=null;v.stopLoading();v.setWebChromeClient(null);v.setWebViewClient(new WebViewClient());content.removeView(v);v.destroy();}
+        super.onDestroy();
+    }
+}

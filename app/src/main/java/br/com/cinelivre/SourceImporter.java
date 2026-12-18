@@ -10,7 +10,11 @@ final class SourceImporter {
     static final int MAX_BYTES = 4 * 1024 * 1024, MAX_ITEMS = 1000;
     static final class Result {
         final String format; final JSONArray entries; final int skipped;
-        Result(String format, JSONArray entries, int skipped){this.format=format;this.entries=entries;this.skipped=skipped;}
+        final String next, page;
+        Result(String format, JSONArray entries, int skipped){this(format,entries,skipped,"","");}
+        Result(String format, JSONArray entries, int skipped, String next, String page){
+            this.format=format;this.entries=entries;this.skipped=skipped;this.next=next;this.page=page;
+        }
     }
     static boolean valid(String value){
         try { URI u=new URI(value); return "https".equalsIgnoreCase(u.getScheme())&&u.getHost()!=null&&u.getUserInfo()==null; }
@@ -30,7 +34,7 @@ final class SourceImporter {
         return new Result(format,new JSONArray().put(entry(u,title)),0);
     }
     static String htmlError(){
-        return "O servidor retornou uma página HTML, não um catálogo de vídeos. Use um endereço direto HTTPS de MP4/M3U8 ou uma lista JSON/M3U autorizada. O aplicativo não coleta vídeos de páginas web.";
+        return "Este site HTML não é compatível. Cole o endereço do GoFilmes ou um link direto de catálogo ou vídeo.";
     }
     static Result fetch(String source,String title)throws Exception {
         if(!valid(source))throw new IOException("O endereço precisa ser HTTPS válido.");
@@ -40,11 +44,12 @@ final class SourceImporter {
                 if(System.currentTimeMillis()>deadline)throw new IOException("O servidor demorou demais para responder.");
                 c=(HttpURLConnection)new URL(current).openConnection();
                 c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(10000);
-                c.setRequestProperty("Accept","application/json, application/vnd.apple.mpegurl, application/x-mpegURL, video/mp4, */*;q=0.5");
+                c.setRequestProperty("Accept",SiteCatalog.owns(current)?"text/html,application/xhtml+xml":"application/json, application/vnd.apple.mpegurl, application/x-mpegURL, video/mp4, */*;q=0.5");
+                if(SiteCatalog.owns(current))c.setRequestProperty("Accept-Language","pt-BR,pt;q=0.9");
                 int code=c.getResponseCode();
                 if(code==301||code==302||code==303||code==307||code==308){
                     String loc=c.getHeaderField("Location");String next=loc==null?"":resolve(current,loc);c.disconnect();c=null;
-                    if(redirects>=5||next.isEmpty())throw new IOException("Redirecionamento inválido ou não HTTPS.");
+                    if(redirects>=5||next.isEmpty()||(SiteCatalog.owns(current)&&!SiteCatalog.owns(next)))throw new IOException("Redirecionamento inválido ou não HTTPS.");
                     current=next;continue;
                 }
                 if(code!=200&&code!=206){
@@ -55,14 +60,14 @@ final class SourceImporter {
                 break;
             }
             String ct=Objects.toString(c.getContentType(),"").toLowerCase(Locale.ROOT);
-            if(ct.contains("text/html")||ct.contains("application/xhtml"))throw new IOException(htmlError());
+            if((ct.contains("text/html")||ct.contains("application/xhtml"))&&!SiteCatalog.owns(current))throw new IOException(htmlError());
             if(ct.contains("video/mp4"))return single("MP4",current,title);
             try(InputStream in=c.getInputStream()){
                 ByteArrayOutputStream out=new ByteArrayOutputStream();
                 byte[] first=new byte[512];int n=0;
                 while(n<first.length){if(System.currentTimeMillis()>deadline)throw new IOException("Tempo limite excedido.");int k=in.read(first,n,first.length-n);if(k<0)break;n+=k;if(n>=12&&first[4]=='f'&&first[5]=='t'&&first[6]=='y'&&first[7]=='p')return single("MP4",current,title);}
                 String prefix=new String(first,0,n,StandardCharsets.UTF_8).replace("\uFEFF","").trim();
-                if(prefix.startsWith("<"))throw new IOException(htmlError());
+                if(prefix.startsWith("<")&&!SiteCatalog.owns(current))throw new IOException(htmlError());
                 if(pathOf(current).endsWith(".mp4")&&!prefix.startsWith("[")&&!prefix.startsWith("{")&&!prefix.startsWith("#EXTM3U")&&!ct.contains("text/")&&!ct.contains("json"))throw new IOException("O endereço termina em MP4, mas o servidor não retornou um vídeo MP4 reconhecível.");
                 out.write(first,0,n);byte[] buffer=new byte[8192];int k;
                 while((k=in.read(buffer))!=-1){if(System.currentTimeMillis()>deadline)throw new IOException("Tempo limite excedido.");if(out.size()+k>MAX_BYTES)throw new IOException("Catálogo excede 4 MB. Divida a lista em partes menores.");out.write(buffer,0,k);}
@@ -76,7 +81,7 @@ final class SourceImporter {
     static Result parse(String raw,String base,String title)throws Exception{
         raw=raw.replace("\uFEFF","").trim();
         if(raw.isEmpty())throw new IOException("A fonte retornou uma resposta vazia.");
-        if(raw.startsWith("<"))throw new IOException(htmlError());
+        if(raw.startsWith("<"))return SiteCatalog.parse(raw,base);
         if(raw.startsWith("#EXTM3U")){
             // HLS is one stream. Segment and rendition URIs are not separate movies.
             if(raw.contains("#EXT-X-"))return single("HLS (M3U8)",base,title);

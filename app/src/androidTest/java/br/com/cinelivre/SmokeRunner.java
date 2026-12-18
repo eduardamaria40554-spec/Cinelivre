@@ -1,0 +1,96 @@
+package br.com.cinelivre;
+
+import android.app.*;
+import android.content.*;
+import android.os.*;
+import android.view.*;
+import android.webkit.WebView;
+import android.widget.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import org.json.JSONArray;
+
+/** A controlled iframe fixture is used for media. No third-party title is played by the test. */
+public final class SmokeRunner extends Instrumentation {
+    private static final String CLIP="GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAeQEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEjTbuMU6uEHFO7a1Osggd67AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjEuNy4xMDNXQYxMYXZmNjEuNy4xMDNEiYhAp3AAAAAAABZUrmvIrgEAAAAAAAA/14EBc8WIobUnoLYS4pWcgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QE95DV4JCwgaC6gWCagQJVsIRVuYEBElTDZ/tzc59jwIBnyJlFo4dFTkNPREVSRIeMTGF2ZjYxLjcuMTAzc3PWY8CLY8WIobUnoLYS4pVnyKFFo4dFTkNPREVSRIeUTGF2YzYxLjE5LjEwMSBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAzLjAwMDAwMDAwMAAfQ7Z1RdHngQCjQY6BAACAsBQAnQEqoABgAABHCIWFiIWEiAICAp01C/gP5PfwHoDnr8B/E38AecZ0F7jftB75v4D+QH8B0AX4D+Lf8B9gH8AeoB/gP5AfwHhA///0/+kB///oV/wHeAf6z/AfwB8AH/gfwH2Af4CI8vJBv1opfmk7xApgujZDSaIDlzEvzMJxspKmePBkGWwdHl3+hn0qXu2YJvBGsCGDSPFJ+eNh9yIxOo1bUb6shfD69XOcAP7/8Pl3/7OmLlI4BT3jMupm1smbwMUBn0ozeEAAHxkDNMgEWAkTLXzc54Fab9j7dSVgv8X/uFTaDjkvmZdW/DY8RnFf8GwQpEnx9hSHNYj7LIZMCx/pQxESCXj8hdcfv34LOlx35MCONjtD9gqq+4nfR9kKjZAAFcPACQIHAABEpJg8TI1PSOLqUDBcLA9THp8whQ6OvsDqJwAPcEwAAM8gPIlSKMftPlYF0KxiMqKnM5RKop2nPtO7LF2+AktylQuAM/7gDvJPYqRHKMKaUyETvF/cB+Qbna94AKOggQBTADECAAEQEAAYABkAL/QAHaB3w0pwACT6AARkwACjooEApwBxAgABEBAAGAAZAC8n6B1/3ZTgYwUAACT6AARkwACjooEA+gBxAgABEBAAGAAZAC8n6B1/3ZTgYwUAACT6AARkwACjooEBTQBxAgABEBAAGAAZAC8n6B1/3ZTgYwUAACT6AARkwACjooEBoQBxAgABEBAAGAAZAC8n6B1/3ZTgYwUAACT6AARkwACjooEB9ABxAgABEBAAGAAZAC8n6B1/3ZTgYwUAACT6AARkwACjoYECRwBRAgABEBAUYABkALyfoHX/dlOBjBQAJPoABGTAAKOigQKbAHECAAEQEAAYABkALxAYHX/dleBjRQAAJPoABGTAAKOigQLuAHECAAEQEAAYABkALxAYHX/dleBjRQAAJPoABGTAAKOigQNBAHECAAEQEAAYABkALxAYHX/dleBjRQAAJPoABGTAAKOigQOVAHECAAEQEAAYABkALxAYHX/dleBjRQAAJPoABGTAAKOigQPoAHECAAEQEAAYABkALxAYHX/dleBjRQAAJPoABGTAAKOigQQ7AHECAAEQEAAYABkALxAYHX/dleBjRQAAJPoABGTAAKOigQSPAHECAAEQEAAYABkALxAYHX/dleBjRQAAJPoABGTAAKOigQTiAHECAAEQEAAYABkALxAYHX/dleBjRQAAJPoABGTAAKOigQU1AHECAAEQEAAYABkALxAYHX/dleBjRQAAJPoABGTAAKOigQWJAHECAAEQEAAYABkALxAYHX/dleBjRQAAJPoABGTAAKOhgQXcAFECAAEQEBRgAGQAvEBgdf92V4GNFAAk+gAEZMAAo5iBBi8AEQIAARAQABgAGFgv9AAIgIEAAACjmIEGgwARAgABEBAAGAAYWC/0AAiAgQAAAKOYgQbWABECAAEQEAAYABhYL/QACICBAAAAo5iBBykAEQIAARAQABgAGFgv9AAIgIEAAACjmIEHfQARAgABEBAAGAAYWC/0AAiAgQAAAKOYgQfQABECAAEQEAAYABhYL/QACICBAAAAo5iBCCMAEQIAARAQABgAGFgv9AAIgIEAAACjmIEIdwARAgABEBAAGAAYWC/0AAiAgQAAAKOYgQjKABECAAEQEAAYABhYL/QACICBAAAAo5iBCR0AEQIAARAQABgAGFgv9AAIgIEAAACjl4EJcQDxAQABEBAUYABhYL/QACICBAAAo5iBCcQAEQIAARAQABgAGFgv9AAIgIEAAACjmIEKFwARAgABEBAAGAAYWC/0AAiAgQAAAKOYgQprABECAAEQEAAYABhYL/QACICBAAAAo5iBCr4AEQIAARAQABgAGFgv9AAIgIEAAACjmIELEQARAgABEBAAGAAYWC/0AAiAgQAAAKOYgQtlABECAAEQEAAYABhYL/QACICBAAAAHFO7a5G7j7OBALeK94EB8YIBo/CBAw==";
+    @Override public void onCreate(Bundle arguments){super.onCreate(arguments);start();}
+    private String evaluate(WebView web,String expression)throws Exception{
+        CountDownLatch latch=new CountDownLatch(1);AtomicReference<String> result=new AtomicReference<>();
+        runOnMainSync(()->web.evaluateJavascript(expression,v->{result.set(v);latch.countDown();}));
+        if(!latch.await(6,TimeUnit.SECONDS))throw new Exception("WebView did not answer");
+        return result.get();
+    }
+    private boolean eventually(WebView web,String expression,int seconds)throws Exception{
+        long end=SystemClock.elapsedRealtime()+1000L*seconds;
+        do {if("true".equals(evaluate(web,expression)))return true;SystemClock.sleep(260);}
+        while(SystemClock.elapsedRealtime()<end);
+        return false;
+    }
+    private GridView findGrid(View v){
+        if(v instanceof GridView)return (GridView)v;
+        if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){
+            GridView candidate=findGrid(g.getChildAt(i));if(candidate!=null)return candidate;
+        }}return null;
+    }
+    private void tap(WebView web){
+        int[] loc=new int[4];runOnMainSync(()->{web.getLocationOnScreen(loc);loc[2]=web.getWidth();loc[3]=web.getHeight();});
+        float x=loc[0]+loc[2]*.5f,y=loc[1]+loc[3]*.5f;
+        long t=SystemClock.uptimeMillis();
+        sendPointerSync(MotionEvent.obtain(t,t,MotionEvent.ACTION_DOWN,x,y,0));SystemClock.sleep(75);
+        sendPointerSync(MotionEvent.obtain(t,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,x,y,0));
+    }
+    @Override public void onStart(){
+        Bundle result=new Bundle();
+        try{
+            MainActivity home=(MainActivity)startActivitySync(new Intent(getTargetContext(),MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            waitForIdleSync();
+            final AtomicInteger count=new AtomicInteger();
+            final AtomicReference<MainActivity.Item> movie=new AtomicReference<>();
+            for(int k=0;k<36;k++){
+                runOnMainSync(()->{
+                    GridView g=findGrid(home.getWindow().getDecorView());
+                    if(g==null)return;
+                    count.set(g.getCount());
+                    if(g.getCount()>0)movie.set((MainActivity.Item)g.getItemAtPosition(0));
+                });
+                if(count.get()>0)break;
+                SystemClock.sleep(450);
+            }
+            result.putInt("live_cards",count.get());
+            if(movie.get()!=null&&!SiteCatalog.detail(movie.get().url))throw new Exception("No site card");
+            if(count.get()==0){
+                SourceImporter.Result fixture=SiteCatalog.parse("<article><h2>Exemplo</h2><a href='/filme/assistir-teste-online/'></a></article>",SiteCatalog.HOME);
+                runOnMainSync(()->home.applyPage(fixture,false));waitForIdleSync();
+            }
+            final String page=movie.get()==null?SiteCatalog.HOME:movie.get().url;
+            WebPlayerActivity screen=(WebPlayerActivity)startActivitySync(new Intent(getTargetContext(),WebPlayerActivity.class)
+                    .putExtra("page",page).putExtra("name","Teste").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            WebView web=screen.web;
+            if(web==null)throw new Exception("WebView unavailable");
+            if(movie.get()!=null){
+                boolean actual=eventually(web,"!!document.querySelector('iframe[data-cl-target],video[data-cl-target]')",15);
+                result.putBoolean("live_embedded_player",actual);
+            }
+            String fixture="<html><head><meta name='viewport' content='width=device-width, initial-scale=1'></head><body>"+
+                "<div class='bd'><p>Amostra local</p><iframe allowfullscreen style='width:100%;height:400px' "+
+                "srcdoc=\"<body style='margin:0;background:black'><video muted loop playsinline style='width:100vw;height:100vh' onclick='this.play()' src='data:video/webm;base64,"+CLIP+"'></video></body>\"></iframe></div></body></html>";
+            runOnMainSync(()->{
+                web.stopLoading();
+                web.loadDataWithBaseURL(SiteCatalog.HOME+"filme/assistir-teste-online/",fixture,"text/html","UTF-8",null);
+            });
+            String probe="document.querySelector('iframe[data-cl-target]')?.contentDocument?.querySelector('video')";
+            if(!eventually(web,"!!("+probe+")",12))throw new Exception("No focused fixture player");
+            if(!eventually(web,"("+probe+")?.readyState>=1",10))throw new Exception("Video metadata failed");
+            SystemClock.sleep(350);tap(web);
+            if(!eventually(web,"("+probe+")?.currentTime>0.1 && !("+probe+").paused",8))
+                throw new Exception("No progress on fixture "+evaluate(web,"[("+probe+").readyState,("+probe+").error?.code,("+probe+").paused]"));
+            result.putString("media","PLAYBACK_OK");
+            runOnMainSync(screen::finish);waitForIdleSync();
+            result.putString("summary","CINELIVRE_SMOKE_OK");
+            finish(Activity.RESULT_OK,result);
+        }catch(Throwable t){
+            result.putString("error",android.util.Log.getStackTraceString(t));
+            finish(Activity.RESULT_CANCELED,result);
+        }
+    }
+}
