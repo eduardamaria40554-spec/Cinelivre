@@ -32,6 +32,15 @@ public final class SmokeRunner extends Instrumentation {
             GridView candidate=findGrid(g.getChildAt(i));if(candidate!=null)return candidate;
         }}return null;
     }
+    private String diagnostics(View v){
+        if(v.getVisibility()!=View.VISIBLE)return "";
+        if(v instanceof TextView){String label=((TextView)v).getText().toString();return label.length()>30?label:"";}
+        if(v instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)v;
+            for(int i=0;i<group.getChildCount();i++){String x=diagnostics(group.getChildAt(i));if(!x.isEmpty())return x;}
+        }
+        return "";
+    }
     private void tap(WebView web){
         int[] loc=new int[4];runOnMainSync(()->{web.getLocationOnScreen(loc);loc[2]=web.getWidth();loc[3]=web.getHeight();});
         float x=loc[0]+loc[2]*.5f,y=loc[1]+loc[3]*.5f;
@@ -59,6 +68,7 @@ public final class SmokeRunner extends Instrumentation {
             result.putInt("live_cards",count.get());
             if(movie.get()!=null&&!SiteCatalog.detail(movie.get().url))throw new Exception("No site card");
             if(count.get()==0){
+                runOnMainSync(()->result.putString("network_status",diagnostics(home.getWindow().getDecorView())));
                 SourceImporter.Result fixture=SiteCatalog.parse("<article><h2>Exemplo</h2><a href='/filme/assistir-teste-online/'></a></article>",SiteCatalog.HOME);
                 runOnMainSync(()->home.applyPage(fixture,false));waitForIdleSync();
             }
@@ -70,6 +80,7 @@ public final class SmokeRunner extends Instrumentation {
             if(movie.get()!=null){
                 boolean actual=eventually(web,"!!document.querySelector('iframe[data-cl-target],video[data-cl-target]')",15);
                 result.putBoolean("live_embedded_player",actual);
+                result.putString("page_status",evaluate(web,"[document.readyState,document.querySelectorAll('iframe').length,document.querySelectorAll('.bd > iframe').length,!!document.querySelector('.bd>iframe[data-cl-target]')]"));
             }
             String fixture="<html><head><meta name='viewport' content='width=device-width, initial-scale=1'></head><body>"+
                 "<div class='bd'><p>Amostra local</p><iframe allowfullscreen style='width:100%;height:400px' "+
@@ -79,7 +90,7 @@ public final class SmokeRunner extends Instrumentation {
                 web.loadDataWithBaseURL(SiteCatalog.HOME+"filme/assistir-teste-online/",fixture,"text/html","UTF-8",null);
             });
             String probe="document.querySelector('iframe[data-cl-target]')?.contentDocument?.querySelector('video')";
-            if(!eventually(web,"!!("+probe+")",12))throw new Exception("No focused fixture player");
+            if(!eventually(web,"!!("+probe+")",12))throw new Exception("No focused fixture player: "+evaluate(web,"[document.readyState, location.pathname, document.querySelectorAll('iframe').length, !!document.querySelector('[data-cl-target]'), !!document.querySelector('iframe')?.contentDocument, document.querySelector('iframe')?.getBoundingClientRect()?.width]"));
             if(!eventually(web,"("+probe+")?.readyState>=1",10))throw new Exception("Video metadata failed");
             SystemClock.sleep(350);tap(web);
             if(!eventually(web,"("+probe+")?.currentTime>0.1 && !("+probe+").paused",8))

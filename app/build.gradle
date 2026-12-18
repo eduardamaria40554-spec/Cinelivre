@@ -3,6 +3,9 @@ android {
     namespace 'br.com.cinelivre'
     compileSdk 35
     defaultConfig { applicationId 'br.com.cinelivre.catalogo'; minSdk 26; targetSdk 35; versionCode 3; versionName '1.2' }
+    packaging {
+        resources.excludes.removeAll { it == "META-INF/LICENSE" || it == "META-INF/LICENSE.txt" }
+    }
     defaultConfig { testInstrumentationRunner "br.com.cinelivre.SmokeRunner" }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

@@ -205,6 +205,7 @@ public class MainActivity extends Activity {
         loadPage(q.isEmpty()?address(baseSection):SiteCatalog.query(q),false);
     }
     void openCatalog(String url,String tab){
+        if(!online)current.clear();
         online=true;filter=tab;baseSection=tab;lastQuery="";setQuery("");paintTabs();
         search.setHint("Buscar filmes e séries no site");loadPage(url,false);
     }
