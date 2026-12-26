@@ -103,7 +103,7 @@ public final class WebPlayerActivity extends Activity {
         b.setText(label);b.setTextSize(14);b.setTypeface(Typeface.DEFAULT_BOLD);b.setTextColor(ACCENT);
         b.setGravity(Gravity.CENTER);b.setPadding(dp(6),0,dp(6),0);b.setMinWidth(dp(46));
         b.setOnClickListener(v->onTap.run());b.setBackgroundResource(android.R.drawable.list_selector_background);
-        Remote.focus(b);return b;
+        Remote.focus(b);if(BuildConfig.TV)b.setFocusableInTouchMode(true);return b;
     }
     private String read(String file)throws IOException{
         try(InputStream in=getAssets().open(file);ByteArrayOutputStream out=new ByteArrayOutputStream()){
@@ -356,6 +356,21 @@ public final class WebPlayerActivity extends Activity {
                 else movePointer(k==21?-step:k==22?step:0,k==19?-step:k==20?step:0);
             }
             return true;
+        }
+        if(BuildConfig.TV&&custom==null&&pointer==null&&web!=null&&!wide&&bar.getVisibility()==View.VISIBLE){
+            if(k==KeyEvent.KEYCODE_DPAD_UP&&web.hasFocus()&&web.getScrollY()==0){
+                if(e.getAction()==KeyEvent.ACTION_DOWN&&e.getRepeatCount()==0)
+                    (nextButton.getVisibility()==View.VISIBLE?nextButton:mode).requestFocus();
+                return true;
+            }
+            if(k==KeyEvent.KEYCODE_DPAD_DOWN&&bar.hasFocus()){
+                if(e.getAction()==KeyEvent.ACTION_DOWN)web.requestFocus();
+                return true;
+            }
+            if((k==KeyEvent.KEYCODE_DPAD_CENTER||k==KeyEvent.KEYCODE_ENTER)&&nextButton.hasFocus()){
+                if(e.getAction()==KeyEvent.ACTION_UP)nextButton.performClick();
+                return true;
+            }
         }
         if(BuildConfig.TV&&k==KeyEvent.KEYCODE_MEDIA_NEXT&&SiteCatalog.series(active)){
             if(e.getAction()==KeyEvent.ACTION_DOWN&&e.getRepeatCount()==0)skip();return true;

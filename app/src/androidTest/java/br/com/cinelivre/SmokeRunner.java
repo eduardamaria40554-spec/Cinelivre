@@ -152,9 +152,16 @@ public final class SmokeRunner extends Instrumentation {
             });
             if(!eventually(web,"location.href==='"+first+"'&&!!("+probe+")&&!!window.__cl14",12))throw new Exception("No episode 1");
             SystemClock.sleep(900);
-            if(BuildConfig.TV){runOnMainSync(()->screen.nextButton.requestFocus());waitForIdleSync();sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);}
+            if(BuildConfig.TV){
+                runOnMainSync(()->web.requestFocus());waitForIdleSync();
+                sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP);waitForIdleSync();
+                AtomicBoolean focused=new AtomicBoolean();
+                runOnMainSync(()->focused.set(screen.nextButton.hasFocus()));
+                if(!focused.get())throw new Exception("TV focus unavailable");
+                result.putString("focus","UP_OK");sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
+            }
             else runOnMainSync(()->screen.nextButton.performClick());
-            if(!eventually(web,"location.href==='"+second+"'&&!!("+probe+")",9))throw new Exception("Next button failed");
+            if(!eventually(web,"location.href==='"+second+"'&&!!("+probe+")",9))throw new Exception("Next button failed "+evaluate(web,"[location.href,window.__cl14?.link()]"));
             result.putString("manual","NEXT_OK");
             if(!eventually(web,"location.href==='"+third+"'",18))throw new Exception("Auto next failed "+evaluate(web,"[location.href,("+probe+")?.currentTime,("+probe+")?.ended,("+probe+")?.paused]"));
             result.putString("automatic","AUTO_OK");
