@@ -59,13 +59,13 @@ public class MainActivity extends Activity {
     private final ExecutorService net=Executors.newFixedThreadPool(2);
     private final Posters posters=new Posters();
     private final Cards adapter=new Cards();
-    private GridView grid;
-    private TextView message,more,tryAgain,source,openSite,section;
+    GridView grid;
+    TextView message,more,tryAgain,source,openSite,section;
     private LinearLayout notice;
     private ProgressBar loading;
     private boolean online=true,quiet=false,busy=false;
     private int ticket=0;
-    private String pageUrl=SiteCatalog.HOME,moreUrl="",retryUrl="",lastQuery="",baseSection="Início";
+    String pageUrl=SiteCatalog.HOME,moreUrl="",retryUrl="",lastQuery="",baseSection="Início";
     private final Runnable sendSearch=()->submitSearch();
     private static final int SITE=80;
     static final String LIBRARY="Minha lista";
@@ -109,6 +109,27 @@ public class MainActivity extends Activity {
         v.setBackground(rounded(PANEL,11));v.setClickable(true);v.setFocusable(true);
         v.setOnClickListener(x->run.run());return v;
     }
+    LinearLayout topGroup,filterGroup;
+    void arrangeHeader(){
+        if(topGroup==null)return;
+        android.content.res.Configuration cfg=getResources().getConfiguration();
+        boolean side=cfg.screenWidthDp>=630&&cfg.screenHeightDp<540;
+        for(LinearLayout group:new LinearLayout[]{topGroup,filterGroup}){
+            group.setOrientation(side?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
+            group.setGravity(Gravity.CENTER_VERTICAL);
+            boolean first=group==topGroup;
+            for(int i=0;i<2;i++){
+                View v=group.getChildAt(i);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(side?0:-1,dp(first?(i==0?53:44):40),side?(first?(i==0?0.85f:1.15f):1f):0);
+                if(i==1){if(side)lp.leftMargin=dp(8);else lp.topMargin=dp(6);}
+                v.setLayoutParams(lp);
+            }
+        }
+        topGroup.requestLayout();filterGroup.requestLayout();
+    }
+    @Override public void onConfigurationChanged(android.content.res.Configuration cfg){
+        super.onConfigurationChanged(cfg);arrangeHeader();
+    }
     void home(){
         root=vertical();root.setBackgroundColor(BG);root.setFitsSystemWindows(true);
         LinearLayout panel=vertical();panel.setPadding(dp(15),dp(5),dp(15),0);
@@ -119,13 +140,13 @@ public class MainActivity extends Activity {
         TextView name=text("CineLivre",23,FG,true);name.setLetterSpacing(-.04f);name.setPadding(dp(7),0,0,0);
         top.addView(name,new LinearLayout.LayoutParams(0,-2,1));
         source=action("+ Fonte",RED,this::sources);top.addView(source);
-        panel.addView(top,new LinearLayout.LayoutParams(-1,dp(55)));gap(panel,7);
+        topGroup=vertical();panel.addView(topGroup,new LinearLayout.LayoutParams(-1,-2));topGroup.addView(top);
         search=new EditText(this);search.setHint("Buscar filmes e séries no site");search.setHintTextColor(MUTED);search.setTextColor(FG);
         search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);search.setSingleLine(true);search.setTextSize(16);
         search.setPadding(dp(15),0,dp(12),0);search.setBackground(rounded(PANEL,14));
         android.graphics.drawable.Drawable glass=getDrawable(android.R.drawable.ic_menu_search);
         if(glass!=null){glass.setTint(MUTED);glass.setBounds(0,0,dp(23),dp(23));search.setCompoundDrawables(glass,null,null,null);search.setCompoundDrawablePadding(dp(9));}
-        panel.addView(search,new LinearLayout.LayoutParams(-1,dp(47)));gap(panel,9);
+        topGroup.addView(search);gap(panel,8);
         search.setOnEditorActionListener((v,action,e)->{
             if(action==EditorInfo.IME_ACTION_SEARCH||(e!=null&&e.getKeyCode()==KeyEvent.KEYCODE_ENTER)){
                 handler.removeCallbacks(sendSearch);submitSearch();hideKeyboard();return true;
@@ -145,7 +166,7 @@ public class MainActivity extends Activity {
             TextView t=action(tab,FG,()->select(tab));t.setPadding(0,0,0,0);t.setSingleLine();t.setTextSize(14);tabs.put(tab,t);
             LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-1,1);params.setMarginEnd(dp(4));row.addView(t,params);
         }
-        panel.addView(row,new LinearLayout.LayoutParams(-1,dp(41)));gap(panel,7);
+        filterGroup=vertical();panel.addView(filterGroup,new LinearLayout.LayoutParams(-1,-2));filterGroup.addView(row);
         filters=new LinearLayout(this);
         genreButton=action("Gêneros ▾",FG,this::pickGenre);
         yearButton=action("Ano ▾",FG,this::pickYear);
@@ -154,7 +175,7 @@ public class MainActivity extends Activity {
             v.setSingleLine();v.setEllipsize(TextUtils.TruncateAt.END);v.setPadding(dp(5),0,dp(5),0);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,v==genreButton?2f:1f);lp.setMarginEnd(dp(4));filters.addView(v,lp);
         }
-        panel.addView(filters,new LinearLayout.LayoutParams(-1,dp(39)));
+        filterGroup.addView(filters);arrangeHeader();
         LinearLayout meta=new LinearLayout(this);meta.setGravity(Gravity.CENTER_VERTICAL);
         section=text("GoFilmes",15,FG,true);section.setSingleLine();section.setEllipsize(TextUtils.TruncateAt.END);
         meta.addView(section,new LinearLayout.LayoutParams(0,-2,1));

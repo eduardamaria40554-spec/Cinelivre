@@ -26,6 +26,8 @@ for round in $(seq 1 120); do
 done
 if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" != "1" ]]; then tail -45 "$RUNNER_TEMP/avd.log"; exit 1; fi
 adb shell input keyevent 82
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 0
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 runner=$(adb shell pm list instrumentation | sed -n 's/^instrumentation:\([^ ]*SmokeRunner\).*/\1/p' | tr -d '\r' | head -1)

@@ -55,7 +55,7 @@ public final class SmokeRunner extends Instrumentation {
             waitForIdleSync();
             final AtomicInteger count=new AtomicInteger();
             final AtomicReference<MainActivity.Item> movie=new AtomicReference<>();
-            for(int k=0;k<48;k++){
+            for(int k=0;k<36;k++){
                 runOnMainSync(()->{
                     GridView g=findGrid(home.getWindow().getDecorView());
                     if(g==null)return;
@@ -72,6 +72,22 @@ public final class SmokeRunner extends Instrumentation {
                 SourceImporter.Result fixture=SiteCatalog.parse("<article><h2>Exemplo</h2><a href='/filme/assistir-teste-online/'></a></article>",SiteCatalog.HOME);
                 runOnMainSync(()->home.applyPage(fixture,false));waitForIdleSync();
             }
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            runOnMainSync(()->{
+                try{
+                    if(home.genreButton.getWidth()<1||home.yearButton.getWidth()<1)throw new Exception("Missing filter controls");
+                    String data="<article><h2>Um</h2><span class='year'>2024</span><a href='/filme/um/'></a></article><article><h2>Dois</h2><span class='year'>2026</span><a href='/serie/dois/'></a></article>";
+                    SourceImporter.Result demo=SiteCatalog.parse(data,SiteCatalog.MOVIES);
+                    home.baseSection="Filmes";home.genre=1;home.year="2024";home.applyPage(demo,false);
+                    if(home.grid.getCount()!=1||!((MainActivity.Item)home.grid.getItemAtPosition(0)).title.equals("Um"))throw new Exception("Film filter");
+                    home.baseSection="Séries";home.year="2026";home.render();
+                    if(home.grid.getCount()!=1||!((MainActivity.Item)home.grid.getItemAtPosition(0)).title.equals("Dois"))throw new Exception("TV filter");
+                    home.year="2024";home.render();
+                    if(home.grid.getCount()!=0)throw new Exception("Year filter");
+                }catch(Throwable e){failure.set(e);}
+            });
+            if(failure.get()!=null)throw failure.get();
+            result.putString("filters","FILTERS_OK");
             final String page=movie.get()==null?SiteCatalog.HOME:movie.get().url;
             WebPlayerActivity screen=(WebPlayerActivity)startActivitySync(new Intent(getTargetContext(),WebPlayerActivity.class)
                     .putExtra("page",page).putExtra("name","Teste").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -89,7 +105,14 @@ public final class SmokeRunner extends Instrumentation {
                 "srcdoc=\"<body style='margin:0;background:black'><video muted loop playsinline style='width:100vw;height:100vh' onclick='this.play()' src='data:video/webm;base64,"+CLIP+"'></video></body>\"></iframe></div></body></html>";
             runOnMainSync(()->{
                 web.stopLoading();
-                web.loadDataWithBaseURL(SiteCatalog.HOME+"filme/assistir-teste-online/",fixture,"text/html","UTF-8",null);
+                String url=SiteCatalog.HOME+"filme/assistir-teste-online/";
+                web.setWebViewClient(screen.new Pages(){
+                    @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view,android.webkit.WebResourceRequest request){
+                        if(url.equals(request.getUrl().toString()))return new android.webkit.WebResourceResponse("text/html","UTF-8",new java.io.ByteArrayInputStream(fixture.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                        return super.shouldInterceptRequest(view,request);
+                    }
+                });
+                web.loadUrl(url);
             });
             String probe="document.querySelector('iframe[data-cl-target]')?.contentDocument?.querySelector('video')";
             if(!eventually(web,"!!("+probe+")",12))throw new Exception("No focused fixture player: "+evaluate(web,"[document.readyState, location.pathname, document.querySelectorAll('iframe').length, !!document.querySelector('[data-cl-target]'), !!document.querySelector('iframe')?.contentDocument, document.querySelector('iframe')?.getBoundingClientRect()?.width]"));

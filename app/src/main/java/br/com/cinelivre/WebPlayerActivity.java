@@ -192,7 +192,7 @@ public final class WebPlayerActivity extends Activity {
         info.setText(msg+"\nToque para tentar novamente.");info.setVisibility(View.VISIBLE);
         if(wide){wide=false;fullscreen();}
     }
-    private final class Pages extends WebViewClient {
+    class Pages extends WebViewClient {
         @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
             String u=r.getUrl().toString();
             if(r.isForMainFrame())return !SiteCatalog.owns(u);
