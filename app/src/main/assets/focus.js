@@ -5,7 +5,7 @@
     if(n.closest('ins,aside,nav,footer,header,[role="dialog"],.trailer,.banner,.related,.modal')) continue;
     const b=n.getBoundingClientRect(), s=getComputedStyle(n);
     if(b.width<Math.min(145,innerWidth*.45)||b.height<80||s.display==='none'||s.visibility==='hidden') continue;
-    const a=(n.matches('.bd > iframe,video')?1e8:0)+b.width*b.height;
+    const a=(n.matches('.bd > iframe,.play-box-iframe iframe,video')?1e8:0)+b.width*b.height;
     if(a>score){score=a;best=n;}
   }
   if(!best)return false;

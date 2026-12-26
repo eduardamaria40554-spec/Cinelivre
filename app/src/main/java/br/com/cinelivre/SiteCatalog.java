@@ -15,6 +15,11 @@ import java.util.regex.Pattern;
 
 /** Parser for visible public title cards. Players stay inside their original pages. */
 final class SiteCatalog {
+    static final String ANIME="https://animesonlinecc.to/";
+    static boolean anime(String url){return owns(url)&&URI.create(url).getHost().toLowerCase(Locale.ROOT).endsWith("animesonlinecc.to");}
+    static boolean show(String url){return anime(url)&&SourceImporter.pathOf(url).matches("/anime/[^/]+/?");}
+    static boolean episode(String url){return anime(url)&&SourceImporter.pathOf(url).matches("/episodio/[^/]+/?");}
+    static String brand(String u){return anime(u)?"Animes Online":"GoFilmes";}
     static final String HOME = "https://gofilmes.skin/";
     static final String MOVIES = HOME + "filmes/";
     static final String SERIES = HOME + "series/";
@@ -30,17 +35,19 @@ final class SiteCatalog {
             URI u = new URI(url);
             if(!"https".equalsIgnoreCase(u.getScheme()) || u.getUserInfo()!=null ||
                (u.getPort()!=-1 && u.getPort()!=443) || url.indexOf('\\')>=0) return false;
-            return "gofilmes.skin".equalsIgnoreCase(u.getHost()) || "www.gofilmes.skin".equalsIgnoreCase(u.getHost());
+            return "animesonlinecc.to".equalsIgnoreCase(u.getHost())||"www.animesonlinecc.to".equalsIgnoreCase(u.getHost())||"gofilmes.skin".equalsIgnoreCase(u.getHost()) || "www.gofilmes.skin".equalsIgnoreCase(u.getHost());
         } catch(Exception e){return false;}
     }
     static String fixInput(String s){
         String x=s.trim();
+        if(x.matches("(?i)^(www[.])?animesonlinecc[.]to([/?].*)?$"))x="https://"+x;
+        if(anime(x))return SourceImporter.pathOf(x).equals("/.")?ANIME:x;
         if(x.matches("(?i)^(www\\.)?gofilmes\\.skin([/?].*)?$"))x="https://"+x;
         if(owns(x)&&SourceImporter.pathOf(x).isEmpty()&&x.indexOf('?')<0)return HOME;
         return x;
     }
-    static boolean detail(String url){return owns(url)&&DETAIL.matcher(SourceImporter.pathOf(url)).matches();}
-    static boolean series(String url){return detail(url)&&SourceImporter.pathOf(url).startsWith("/serie/");}
+    static boolean detail(String url){return anime(url)?show(url)||episode(url):owns(url)&&DETAIL.matcher(SourceImporter.pathOf(url)).matches();}
+    static boolean series(String url){return anime(url)?detail(url):detail(url)&&SourceImporter.pathOf(url).startsWith("/serie/");}
     static String clean(String value) {return value.replaceAll("\\s+"," ").trim();}
     static String limited(String s,int count){return s.length()<=count?s:s.substring(0,count);}
     static String label(String url){
@@ -75,7 +82,7 @@ final class SiteCatalog {
     }
     static JSONObject card(String url,String title,String cover,String date)throws Exception{
         JSONObject item=SourceImporter.entry(url,limited(title.isEmpty()?label(url):title,240));
-        item.put("kind",series(url)?"Série":"Filme").put("poster",cover);
+        item.put("kind",anime(url)?"Anime":series(url)?"Série":"Filme").put("poster",cover);
         Matcher year=YEAR.matcher(date);
         if(year.find())item.put("year",year.group());
         return item;
@@ -88,28 +95,32 @@ final class SiteCatalog {
     static SourceImporter.Result parse(String html,String base)throws Exception{
         if(!owns(base))throw new IOException("Este site HTML não é compatível. Use o endereço do GoFilmes ou uma fonte de vídeo direta.");
         Document doc=Jsoup.parse(html,base);
+        boolean hasShows=anime(base)&&doc.selectFirst("article a[href*=\"anime/\"]")!=null;
         JSONArray items=new JSONArray();
         HashSet<String> seen=new HashSet<>();
         if(detail(base)) {
             String title=text(doc,"h1.entry-title, article h1, h1");
             Element hero=doc.selectFirst("article");
             items.put(card(base,title,hero==null?"":cover(hero,base),hero==null?"":text(hero,".year,.date")));
-            return new SourceImporter.Result("GoFilmes",items,0,"",base);
+            return new SourceImporter.Result(brand(base),items,0,"",base);
         }
         int duplicates=0;
         for(Element link:doc.select("a[href]")){
             String dest=SourceImporter.resolve(base,link.attr("href"));
+            if(anime(base)&&!anime(dest)||!anime(base)&&anime(dest))continue;
+            if(anime(base)&&!SourceImporter.pathOf(base).startsWith("/episodio/")&&!show(dest)&&hasShows)continue;
             if(!detail(dest)||dest.length()>2400)continue;
             dest=dest.split("[?#]",2)[0];
             String key=SourceImporter.pathOf(dest).replaceFirst("/$","");
             if(!seen.add(key)){duplicates++;continue;}
-            Element container=link.closest("article, .post, .movie, .item, li");
+            Element container=link.closest("article, .result-item, .post, .movie, .item, li");
             if(container==null)container=link;
             String title=text(container,".entry-title, h2, h3, .title");
             if(title.isEmpty())title=clean(link.attr("title"));
             if(title.isEmpty())title=clean(link.text());
             Element image=container.selectFirst("img[alt]");
             if(title.isEmpty()&&image!=null)title=clean(image.attr("alt")).replaceFirst("(?i)^image\\s+","");
+            if(anime(base))title=title.replaceFirst("(?i) +todos os epis[oó]dios( online)?$","");
             items.put(card(dest,title,cover(container,base),text(container,".year, .date, time")));
             if(items.length()>=200)break;
         }
@@ -118,17 +129,17 @@ final class SiteCatalog {
             String dest=SourceImporter.resolve(base,link.attr("href"));
             if(!owns(dest)||dest.equals(base)||detail(dest))continue;
             String txt=link.text().trim().toLowerCase(Locale.ROOT);
-            if(link.attr("rel").equalsIgnoreCase("next")||link.hasClass("next")||txt.equals("próximo")||txt.equals("próxima")||txt.equals("proximo")||txt.equals("next")){
+            if(link.hasClass("arrow_pag")&&page(dest)==page(base)+1||link.attr("rel").equalsIgnoreCase("next")||link.hasClass("next")||txt.equals("próximo")||txt.equals("próxima")||txt.equals("proximo")||txt.equals("next")){
                 next=dest;break;
             }
-            if(next.isEmpty()&&page(dest)==page(base)+1&&link.hasClass("page-link"))next=dest;
+            if(next.isEmpty()&&page(dest)==page(base)+1&&(anime(base)||link.hasClass("page-link")))next=dest;
         }
         if(items.length()==0){
             String t=doc.text().toLowerCase(Locale.ROOT);
             if(t.contains("nenhum resultado")||t.contains("nada encontrado")||t.contains("nenhum título")||t.contains("no results")||t.contains("não encontrado")||t.contains("não encontramos"))
-                return new SourceImporter.Result("GoFilmes",items,0,"",base);
+                return new SourceImporter.Result(brand(base),items,0,"",base);
             throw new IOException("A página abriu, mas não encontrei os cartões do catálogo. Abra o site no app para conferir e toque em “Coletar”.");
         }
-        return new SourceImporter.Result("GoFilmes",items,duplicates,next,base);
+        return new SourceImporter.Result(brand(base),items,duplicates,next,base);
     }
 }

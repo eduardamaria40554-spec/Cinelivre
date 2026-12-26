@@ -7,9 +7,9 @@
     for(const a of document.querySelectorAll('a[href]')){
         const href=a.href;
         if(href.length>2400)continue;
-        if(/^\/(filme|serie)\/[^/]+\/?$/i.test(a.pathname)){
+        if(/^\/(filme|serie|anime|episodio)\/[^/]+\/?$/i.test(a.pathname)){
             if(count++>=180)break;
-            const card=a.closest('article,.post,.movie,.item,li')||a;
+            const card=a.closest('article,.result-item,.post,.movie,.item,li')||a;
             const n=add(out,'article','post',''), img=card.querySelector('img'), label=card.querySelector('.entry-title,h2,h3,.title');
             add(n,'h2','entry-title',label?.textContent || a.title || a.textContent.trim() || img?.alt);
             add(n,'span','year',card.querySelector('.year,.date,time')?.textContent);

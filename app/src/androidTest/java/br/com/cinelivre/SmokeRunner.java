@@ -55,7 +55,7 @@ public final class SmokeRunner extends Instrumentation {
             waitForIdleSync();
             final AtomicInteger count=new AtomicInteger();
             final AtomicReference<MainActivity.Item> movie=new AtomicReference<>();
-            for(int k=0;k<36;k++){
+            for(int k=0;k<12;k++){
                 runOnMainSync(()->{
                     GridView g=findGrid(home.getWindow().getDecorView());
                     if(g==null)return;
@@ -127,6 +127,31 @@ public final class SmokeRunner extends Instrumentation {
             runOnMainSync(()->screen.setRequestedOrientation(0));
             if(!eventually(web,"innerWidth>innerHeight && "+fits,10))throw new Exception("Landscape fit failed");
             result.putString("landscape","FIT_OK");
+            String first=SiteCatalog.ANIME+"episodio/demo-episodio-1/";
+            String second=SiteCatalog.ANIME+"episodio/demo-episodio-2/";
+            String third=SiteCatalog.ANIME+"episodio/demo-episodio-3/";
+            runOnMainSync(()->{
+                web.setWebViewClient(screen.new Pages(){
+                    @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view,android.webkit.WebResourceRequest request){
+                        String u=request.getUrl().toString();
+                        if(u.equals(first)||u.equals(second)||u.equals(third)){
+                            String link=u.equals(first)?second:u.equals(second)?third:"";
+                            String body=fixture.replace("muted loop","muted").replace("</body></html>",(link.isEmpty()?"":"<a href='"+link+"'>Proximo episodio</a>")+"</body></html>");
+                            return new android.webkit.WebResourceResponse("text/html","UTF-8",new java.io.ByteArrayInputStream(body.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                        }
+                        return super.shouldInterceptRequest(view,request);
+                    }
+                });
+                web.loadUrl(first);
+            });
+            if(!eventually(web,"location.href==='"+first+"'&&!!("+probe+")&&!!window.__cl14",12))throw new Exception("No episode 1");
+            SystemClock.sleep(900);
+            if(BuildConfig.TV){runOnMainSync(()->screen.nextButton.requestFocus());waitForIdleSync();sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);}
+            else runOnMainSync(()->screen.nextButton.performClick());
+            if(!eventually(web,"location.href==='"+second+"'&&!!("+probe+")",9))throw new Exception("Next button failed");
+            result.putString("manual","NEXT_OK");
+            if(!eventually(web,"location.href==='"+third+"'",18))throw new Exception("Auto next failed "+evaluate(web,"[location.href,("+probe+")?.currentTime,("+probe+")?.ended,("+probe+")?.paused]"));
+            result.putString("automatic","AUTO_OK");
             runOnMainSync(screen::finish);waitForIdleSync();
             result.putString("summary","CINELIVRE_SMOKE_OK");
             finish(Activity.RESULT_OK,result);

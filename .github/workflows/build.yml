@@ -4,6 +4,12 @@ permissions:
   contents: read
 jobs:
   android:
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [mobile, tv]
+    env:
+      DEVICE: ${{ matrix.device }}
     runs-on: ubuntu-latest
     timeout-minutes: 14
     steps:
@@ -26,18 +32,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest
+      - run: |
+          variant="${DEVICE^}Debug"
+          gradle --no-daemon "test${variant}UnitTest" "assemble$variant" "assemble${variant}AndroidTest"
+          cp app/build/outputs/apk/$DEVICE/debug/app-$DEVICE-debug.apk app-debug.apk
       - name: Conferir testes e pacote
         run: |
-          grep '<testsuite ' app/build/test-results/testDebugUnitTest/TEST-*.xml
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -E '^(package:|sdkVersion|launchable-activity|uses-permission)'
-          sha256sum app/build/outputs/apk/debug/app-debug.apk
+          grep '<testsuite ' app/build/test-results/*UnitTest/TEST-*.xml
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app-debug.apk | grep -E '^(package:|sdkVersion|launchable-activity|uses-permission)'
+          sha256sum app-debug.apk
       - name: Verificar assinatura do APK
-        run: $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose app/build/outputs/apk/debug/app-debug.apk
+        run: $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: CineLivre-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: CineLivre-${{ matrix.device }}
+          path: app-debug.apk
           if-no-files-found: error
 
       - name: Testar catálogo e vídeo no Android 14

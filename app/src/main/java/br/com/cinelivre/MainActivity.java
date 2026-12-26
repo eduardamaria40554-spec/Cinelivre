@@ -107,7 +107,7 @@ public class MainActivity extends Activity {
         TextView v=text(label,14,color,true);v.setGravity(Gravity.CENTER);
         v.setMinHeight(dp(43));v.setPadding(dp(12),0,dp(12),0);
         v.setBackground(rounded(PANEL,11));v.setClickable(true);v.setFocusable(true);
-        v.setOnClickListener(x->run.run());return v;
+        v.setOnClickListener(x->run.run());Remote.focus(v);return v;
     }
     LinearLayout topGroup,filterGroup;
     void arrangeHeader(){
@@ -132,7 +132,7 @@ public class MainActivity extends Activity {
     }
     void home(){
         root=vertical();root.setBackgroundColor(BG);root.setFitsSystemWindows(true);
-        LinearLayout panel=vertical();panel.setPadding(dp(15),dp(5),dp(15),0);
+        LinearLayout panel=vertical();panel.setPadding(dp(BuildConfig.TV?35:15),dp(BuildConfig.TV?15:5),dp(BuildConfig.TV?35:15),BuildConfig.TV?dp(15):0);
         root.addView(panel,new LinearLayout.LayoutParams(-1,-1));setContentView(root);
         LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.brand);
@@ -162,8 +162,8 @@ public class MainActivity extends Activity {
             public void afterTextChanged(Editable s){}
         });
         LinearLayout row=new LinearLayout(this);
-        for(String tab:new String[]{"Início","Filmes","Séries","Salvos"}){
-            TextView t=action(tab,FG,()->select(tab));t.setPadding(0,0,0,0);t.setSingleLine();t.setTextSize(14);tabs.put(tab,t);
+        for(String tab:new String[]{"Início","Filmes","Séries","Animes","Salvos"}){
+            TextView t=action(tab,FG,()->select(tab));t.setPadding(0,0,0,0);t.setSingleLine();t.setTextSize(BuildConfig.TV?16:13);tabs.put(tab,t);
             LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-1,1);params.setMarginEnd(dp(4));row.addView(t,params);
         }
         filterGroup=vertical();panel.addView(filterGroup,new LinearLayout.LayoutParams(-1,-2));filterGroup.addView(row);
@@ -191,7 +191,7 @@ public class MainActivity extends Activity {
         controls.addView(tryAgain);controls.addView(openSite);notice.addView(controls);
         notice.setVisibility(View.GONE);panel.addView(notice);
         grid=new GridView(this);grid.setNumColumns(GridView.AUTO_FIT);
-        grid.setColumnWidth(dp(142));grid.setHorizontalSpacing(dp(12));grid.setVerticalSpacing(dp(16));
+        grid.setColumnWidth(dp(BuildConfig.TV?158:142));grid.setHorizontalSpacing(dp(12));grid.setVerticalSpacing(dp(16));
         grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);grid.setVerticalScrollBarEnabled(false);
         grid.setClipToPadding(false);grid.setPadding(0,dp(6),0,dp(12));grid.setAdapter(adapter);
         grid.setOnScrollListener(new AbsListView.OnScrollListener(){
@@ -201,7 +201,11 @@ public class MainActivity extends Activity {
         panel.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
         more=action("Carregar mais",RED,()->{if(!busy&&!moreUrl.isEmpty())loadPage(moreUrl,true);});
         more.setVisibility(View.GONE);panel.addView(more,new LinearLayout.LayoutParams(-1,dp(44)));
-        panel.setFocusableInTouchMode(true);panel.requestFocus();
+        panel.setFocusableInTouchMode(true);if(BuildConfig.TV){panel.setFocusable(false);tabs.get("Início").requestFocus();
+            grid.setSelector(Remote.ring(this));grid.setDrawSelectorOnTop(true);
+            grid.setOnItemClickListener((a,v,i,k)->v.performClick());
+            grid.setOnItemLongClickListener((a,v,i,k)->v.performLongClick());
+        }else panel.requestFocus();
     }
     void showMore(boolean nearEnd){more.setVisibility(nearEnd&&online&&!busy&&!moreUrl.isEmpty()?View.VISIBLE:View.GONE);}
     void hideKeyboard(){
@@ -209,13 +213,15 @@ public class MainActivity extends Activity {
         search.clearFocus();
     }
     void setQuery(String s){handler.removeCallbacks(sendSearch);quiet=true;search.setText(s);quiet=false;}
+    boolean animeTab(){return "Animes".equals(baseSection);}
+    String[] categories(){return animeTab()?Anime.names:Genres.names;}
     int genre;
     String year="";
     LinearLayout filters;
     TextView genreButton,yearButton;
     void pickGenre(){
         hideKeyboard();
-        new AlertDialog.Builder(this).setTitle("Gênero").setSingleChoiceItems(Genres.names,genre,(dialog,i)->{
+        new AlertDialog.Builder(this).setTitle("Gênero").setSingleChoiceItems(categories(),genre,(dialog,i)->{
             dialog.dismiss();genre=i;openCatalog(address(baseSection),baseSection);
         }).setNegativeButton("Cancelar",null).show();
     }
@@ -231,7 +237,8 @@ public class MainActivity extends Activity {
     }
     void paintTabs(){
         filters.setVisibility(online?View.VISIBLE:View.GONE);
-        genreButton.setText((genre==0?"Gêneros":Genres.names[genre])+" ▾");
+        genreButton.setText((genre==0?"Gêneros":categories()[genre])+" ▾");
+        yearButton.setVisibility(animeTab()?View.GONE:View.VISIBLE);
         yearButton.setText((year.isEmpty()?"Ano":year)+" ▾");
         genreButton.setTextColor(genre==0?FG:RED);yearButton.setTextColor(year.isEmpty()?FG:RED);
         for(Map.Entry<String,TextView> e:tabs.entrySet()){
@@ -239,15 +246,15 @@ public class MainActivity extends Activity {
             t.setBackground(rounded(on?0xffff6177:PANEL,20));t.setTextColor(on?BG:FG);t.setSelected(on);
         }
     }
-    String address(String name){return Genres.page(name,genre);}
+    String address(String name){return name.equals("Animes")?Anime.page(genre):Genres.page(name,genre);}
     void select(String tab){
         hideKeyboard();
         if(tab.equals("Salvos")){
             String[] choices={"Favoritos","Histórico",LIBRARY};
             new AlertDialog.Builder(this).setTitle("Salvos").setItems(choices,(d,i)->local(choices[i])).show();return;
         }
-        if(tab.equals("Início")){genre=0;year="";}
-        if(tab.equals("Início")||tab.equals("Filmes")||tab.equals("Séries"))openCatalog(address(tab),tab);
+        if(tab.equals("Início")||tab.equals("Animes")!=animeTab()){genre=0;year="";}
+        if(tab.equals("Início")||tab.equals("Filmes")||tab.equals("Séries")||tab.equals("Animes"))openCatalog(address(tab),tab);
         else local(tab);
     }
     void refresh(){
@@ -261,12 +268,12 @@ public class MainActivity extends Activity {
         if(q.equals(lastQuery)&&!current.isEmpty())return;
         lastQuery=q;
         filter=q.isEmpty()?baseSection:"Busca";paintTabs();
-        loadPage(q.isEmpty()?address(baseSection):SiteCatalog.query(q),false);
+        loadPage(q.isEmpty()?address(baseSection):animeTab()?SiteCatalog.query(q).replace(SiteCatalog.HOME,SiteCatalog.ANIME):SiteCatalog.query(q),false);
     }
     void openCatalog(String url,String tab){
         if(!online)current.clear();
         online=true;filter=tab;baseSection=tab;lastQuery="";setQuery("");paintTabs();
-        search.setHint(genre==0?"Buscar filmes e séries no site":"Buscar nos títulos carregados");loadPage(url,false);
+        search.setHint(genre==0?(animeTab()?"Buscar animes":tab.equals("Início")?"Buscar nas duas fontes":"Buscar filmes e séries"):"Buscar nos títulos carregados");loadPage(url,false);
     }
     void local(String name){
         ticket++;busy=false;online=false;filter=name;moreUrl="";setQuery("");paintTabs();
@@ -283,9 +290,54 @@ public class MainActivity extends Activity {
             current.add(i);
         }render();
     }
+    void combined(String url,int id){
+        pageUrl=retryUrl=url;moreUrl="";busy=true;loading.setVisibility(View.VISIBLE);current.clear();
+        if(url.equals(SiteCatalog.HOME))current.addAll(readItems("front"));
+        grid.setSelection(0);render();
+        final JSONArray[] pages=new JSONArray[2];final int[] done={0};
+        final String[] issues={"",""};
+        for(int n=0;n<2;n++){
+            final int k=n;String target=k==0?url:url.replace(SiteCatalog.HOME,SiteCatalog.ANIME);
+            net.execute(()->{
+                JSONArray tmp=null;String issue="";
+                try{tmp=SourceImporter.fetch(target,"").entries;}
+                catch(Exception e){issue=SiteCatalog.brand(target)+" • "+(e.getMessage()==null?"indisponível":e.getMessage());}
+                final JSONArray output=tmp;final String err=issue;
+                runOnUiThread(()->{
+                    if(id!=ticket||isDestroyed()||isFinishing())return;
+                    issues[k]=err;pages[k]=output;done[0]++;
+                    busy=done[0]<2;
+                    if(!busy)loading.setVisibility(View.INVISIBLE);
+                    if(pages[0]!=null||pages[1]!=null){
+                        LinkedHashMap<String,Item> mix=new LinkedHashMap<>();
+                        for(int i=0;i<200;i++)for(JSONArray a:pages){
+                            if(a==null||i>=a.length()||a.optJSONObject(i)==null)continue;
+                            Item it=new Item(a.optJSONObject(i));
+                            if(SiteCatalog.detail(it.url))mix.put(it.url,it);
+                        }
+                        current.clear();current.addAll(mix.values());
+                        if(!busy&&url.equals(SiteCatalog.HOME)&&!current.isEmpty())writeItems("front",current);
+                    }
+                    render();
+                    if(!busy&&(!issues[0].isEmpty()||!issues[1].isEmpty())){
+                        int bad=issues[0].isEmpty()?1:0;
+                        String u=bad==0?url:url.replace(SiteCatalog.HOME,SiteCatalog.ANIME);
+                        if(current.isEmpty()){
+                            notice.setVisibility(View.VISIBLE);message.setText((issues[0]+" "+issues[1]).trim());
+                            tryAgain.setVisibility(View.VISIBLE);tryAgain.setOnClickListener(v->refresh());
+                            openSite.setVisibility(View.VISIBLE);openSite.setOnClickListener(v->openWeb(u,SiteCatalog.brand(u)));
+                        }else section.setText("Disponível • "+SiteCatalog.brand(current.get(0).url)+" · "+visible.size());
+                    }
+                });
+            });
+        }
+    }
     void loadPage(String url,boolean append){
         if(!SiteCatalog.owns(url))return;
         int id=++ticket;
+        if(!append&&baseSection.equals("Início")&&genre==0&&(url.equals(SiteCatalog.HOME)||url.startsWith(SiteCatalog.HOME+"?s="))){
+            combined(url,id);return;
+        }
         if(!append){
             boolean switching=!url.equals(pageUrl);
             pageUrl=url;moreUrl="";
@@ -328,10 +380,11 @@ public class MainActivity extends Activity {
     void render(){
         visible.clear();String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
         for(Item m:current){
+            if(online&&animeTab()&&!SiteCatalog.anime(m.url))continue;
             if(online&&!Genres.matches(baseSection,m.url,m.year,year))continue;
             if((online&&genre==0)||q.isEmpty()||(m.label()+" "+m.description).toLowerCase(Locale.ROOT).contains(q))visible.add(m);
         }
-        section.setText((online?lastQuery.isEmpty()?genre==0?baseSection:Genres.names[genre]:"Resultados":filter)+(busy?"  ·  Carregando…":"  ·  "+visible.size()));
+        section.setText((online?lastQuery.isEmpty()?genre==0?baseSection:categories()[genre]:"Resultados":filter)+(busy?"  ·  Carregando…":"  ·  "+visible.size()));
         notice.setVisibility(View.GONE);
         if(visible.isEmpty()&&!busy){
             message.setText(online?(!moreUrl.isEmpty()?"Sem resultados nesta página. Toque em Carregar mais ou limpe os filtros.":"Nenhum título encontrado. Tente outro nome ou limpe os filtros."):filter.equals("Favoritos")?"Toque no coração da capa para salvar um título.":filter.equals("Histórico")?"Os títulos abertos aparecerão aqui.":"Nenhum título encontrado.");
@@ -368,14 +421,14 @@ public class MainActivity extends Activity {
         }
         void show(Item m){
             heading.setText(m.label());boolean web=SiteCatalog.detail(m.url);
-            sub.setText(m.kind+(m.year.isEmpty()?"":"  ·  "+m.year)+(web?"":position(m)>0?"  ·  Continuar":"  ·  Assistir"));
+            sub.setText((SiteCatalog.anime(m.url)?"Anime":m.kind)+(m.year.isEmpty()?"":"  ·  "+m.year)+(web?"":position(m)>0?"  ·  Continuar":"  ·  Assistir"));
             boolean saved=favorite(m);star.setText(saved?"♥":"♡");star.setTextColor(saved?RED:FG);
             star.setContentDescription((saved?"Remover dos favoritos ":"Favoritar ")+m.label());
             star.setOnClickListener(v->toggle(m));options.setOnClickListener(v->localOptions(m));
             options.setVisibility(web?View.GONE:View.VISIBLE);
             posters.bind(pic,m.poster);setOnClickListener(v->{hideKeyboard();remember(m);play(m,false);});
             setOnLongClickListener(v->{if(web)toggle(m);else localOptions(m);return true;});
-            setContentDescription("Assistir "+m.label());
+            setContentDescription("Assistir "+m.label());if(BuildConfig.TV){setFocusable(false);setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);setClickable(false);setLongClickable(false);}
         }
     }
     final class Cards extends BaseAdapter {
@@ -410,7 +463,7 @@ public class MainActivity extends Activity {
             try{
                 JSONArray cards=new JSONArray(data.getStringExtra("cards"));
                 pageUrl=data.getStringExtra("page");String next=data.getStringExtra("next");
-                ticket++;if(!online||!pageUrl.equals(retryUrl)){genre=0;year="";baseSection="Início";}online=true;filter=baseSection;setQuery("");lastQuery="";paintTabs();
+                ticket++;if(!online||!pageUrl.equals(retryUrl)){genre=0;year="";baseSection=SiteCatalog.anime(pageUrl)?"Animes":"Início";}online=true;filter=baseSection;setQuery("");lastQuery="";paintTabs();
                 applyPage(new SourceImporter.Result("GoFilmes",cards,0,SiteCatalog.owns(next)?next:"",pageUrl),false);
                 toast(visible.size()+" títulos coletados");
             }catch(Exception e){toast("Não consegui ler os títulos da página.");}
@@ -423,20 +476,23 @@ public class MainActivity extends Activity {
             openWeb(u,name);
         }else{
             genre=0;year="";String path=SourceImporter.pathOf(u);
-            openCatalog(u,path.startsWith("/filmes")?"Filmes":path.startsWith("/series")?"Séries":"Início");
+            openCatalog(u,SiteCatalog.anime(u)?"Animes":path.startsWith("/filmes")?"Filmes":path.startsWith("/series")?"Séries":"Início");
         }
     }
     void sources(){
-        new AlertDialog.Builder(this).setTitle("Fontes").setItems(new String[]{
-            "Atualizar catálogo do GoFilmes","Abrir site no app","Importar endereço","Adicionar vídeo ou episódio","Minha lista","Sobre o CineLivre"
+        new AlertDialog.Builder(this).setTitle("Fontes e reprodução").setItems(new String[]{
+            "Atualizar as duas fontes","Abrir site no app","Importar endereço","Adicionar vídeo ou episódio","Minha lista","Sobre o CineLivre","GoFilmes","Animes Online","Avanço automático • "+(prefs.getBoolean("auto",true)?"ativado":"desativado")
         },(d,w)->{
             if(w==0)select("Início");
-            if(w==1)openWeb(online?pageUrl:SiteCatalog.HOME,"GoFilmes");
+            if(w==6)openWeb(SiteCatalog.HOME,"GoFilmes");
+            if(w==7)select("Animes");
+            if(w==8){boolean enabled=!prefs.getBoolean("auto",true);prefs.edit().putBoolean("auto",enabled).apply();toast(enabled?"Avanço automático ativado":"Avanço automático desativado");}
+            if(w==1)openWeb(online?pageUrl:SiteCatalog.HOME,SiteCatalog.brand(online?pageUrl:SiteCatalog.HOME));
             if(w==2)importDialog();
             if(w==3)addDialog();
             if(w==4)local(LIBRARY);
-            if(w==5)new AlertDialog.Builder(this).setTitle("CineLivre 1.3").setMessage(
-                "As capas e os títulos são lidos da página do GoFilmes. A reprodução web usa o player do site e depende dos servidores externos. Use apenas fontes que você tenha autorização para acessar.\n\nOs favoritos e o histórico ficam neste aparelho. Os exemplos de Minha lista são obras da Blender Foundation. Créditos em Detalhes.\n\nstudio.blender.org/films/\ncreativecommons.org/licenses/by/3.0/\n\nAnálise de HTML com jsoup, licença MIT.").setPositiveButton("OK",null).show();
+            if(w==5)new AlertDialog.Builder(this).setTitle("CineLivre 1.4").setMessage(
+                "As capas e os títulos são lidos do GoFilmes e do Animes Online. A reprodução web usa o player do site e depende dos servidores externos. Use apenas fontes que você tenha autorização para acessar.\n\nOs favoritos e o histórico ficam neste aparelho. Os exemplos de Minha lista são obras da Blender Foundation. Créditos em Detalhes.\n\nstudio.blender.org/films/\ncreativecommons.org/licenses/by/3.0/\n\nAnálise de HTML com jsoup, licença MIT.").setPositiveButton("OK",null).show();
         }).show();
     }
     EditText field(LinearLayout l,String hint){EditText e=new EditText(this);e.setHint(hint);e.setSingleLine(true);l.addView(e);return e;}
@@ -472,9 +528,9 @@ public class MainActivity extends Activity {
             }catch(Exception e){runOnUiThread(()->{importing=false;if(isFinishing()||isDestroyed())return;progress.dismiss();String message=e.getMessage();new AlertDialog.Builder(this).setTitle("Não foi possível importar").setMessage(message==null?"Falha inesperada. Verifique a conexão e o endereço.":message).setPositiveButton("OK",null).setNeutralButton("Tentar outro link",(d,w)->importDialog()).show();});}
         },"CineLivre-Import").start();
     }
-    void play(Item m,boolean restart){if(SiteCatalog.detail(m.url)){openWeb(m.url,m.label());return;}if(video!=null)leavePlayer();playing=m;ready=false;completed=false;resumeAt=restart?0:position(m);prefs.edit().putBoolean("seen:"+key(m),true).apply();LinearLayout screen=vertical();screen.setBackgroundColor(Color.BLACK);screen.setFitsSystemWindows(true);LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.addView(button("‹ Voltar",this::leavePlayer));TextView title=text(m.label(),16,FG,true);bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));bar.addView(button("⛶",()->setRequestedOrientation(getResources().getConfiguration().orientation==2?ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)));screen.addView(bar);FrameLayout frame=new FrameLayout(this);video=new VideoView(this);FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER);frame.addView(video,params);ProgressBar spin=new ProgressBar(this);frame.addView(spin,new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.CENTER));screen.addView(frame,new LinearLayout.LayoutParams(-1,0,1));setContentView(screen);
-        MediaController mc=new MediaController(this);mc.setAnchorView(frame);video.setMediaController(mc);video.setOnPreparedListener(mp->{ready=true;spin.setVisibility(View.GONE);if(resumeAt>0&&resumeAt<video.getDuration())video.seekTo(resumeAt);video.start();mc.show(3000);});video.setOnErrorListener((mp,a,b)->{ready=false;spin.setVisibility(View.GONE);toast("Não foi possível reproduzir. Verifique a URL, conexão e formato. Código "+a+"/"+b);return true;});video.setOnCompletionListener(mp->{completed=true;prefs.edit().putInt("pos:"+key(m),0).apply();Item next=next(m);if(next!=null)new AlertDialog.Builder(this).setTitle("Próximo episódio").setMessage(next.label()).setNegativeButton("Agora não",null).setPositiveButton("Assistir",(d,w)->play(next,false)).show();});video.setVideoURI(Uri.parse(m.url));}
-    Item next(Item m){if(!m.kind.equals("Série"))return null;Item best=null;for(Item i:items)if(i.kind.equals("Série")&&i.series.equals(m.series)&&(i.season>m.season||(i.season==m.season&&i.episode>m.episode))&&(best==null||i.season<best.season||(i.season==best.season&&i.episode<best.episode)))best=i;return best;}
+    void play(Item m,boolean restart){if(SiteCatalog.detail(m.url)){openWeb(m.url,m.label());return;}if(video!=null)leavePlayer();playing=m;ready=false;completed=false;resumeAt=restart?0:position(m);prefs.edit().putBoolean("seen:"+key(m),true).apply();LinearLayout screen=vertical();screen.setBackgroundColor(Color.BLACK);screen.setFitsSystemWindows(true);LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.addView(button("‹ Voltar",this::leavePlayer));TextView title=text(m.label(),16,FG,true);bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));if(next(m)!=null)bar.addView(button("Próximo",()->play(next(m),true)));bar.addView(button("⛶",()->setRequestedOrientation(getResources().getConfiguration().orientation==2?ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)));screen.addView(bar);FrameLayout frame=new FrameLayout(this);video=new VideoView(this);FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER);frame.addView(video,params);ProgressBar spin=new ProgressBar(this);frame.addView(spin,new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.CENTER));screen.addView(frame,new LinearLayout.LayoutParams(-1,0,1));setContentView(screen);
+        MediaController mc=new MediaController(this);mc.setAnchorView(frame);video.setMediaController(mc);video.setOnPreparedListener(mp->{ready=true;spin.setVisibility(View.GONE);if(resumeAt>0&&resumeAt<video.getDuration())video.seekTo(resumeAt);video.start();mc.show(3000);});video.setOnErrorListener((mp,a,b)->{ready=false;spin.setVisibility(View.GONE);toast("Não foi possível reproduzir. Verifique a URL, conexão e formato. Código "+a+"/"+b);return true;});video.setOnCompletionListener(mp->{completed=true;prefs.edit().putInt("pos:"+key(m),0).apply();Item next=next(m);if(next!=null&&prefs.getBoolean("auto",true)){play(next,true);return;}if(next!=null)new AlertDialog.Builder(this).setTitle("Próximo episódio").setMessage(next.label()).setNegativeButton("Agora não",null).setPositiveButton("Assistir",(d,w)->play(next,false)).show();});video.setVideoURI(Uri.parse(m.url));}
+    Item next(Item m){if(!m.kind.equals("Série")||m.series.trim().isEmpty())return null;Item best=null;for(Item i:items)if(i.kind.equals("Série")&&i.series.equals(m.series)&&(i.season>m.season||(i.season==m.season&&i.episode>m.episode))&&(best==null||i.season<best.season||(i.season==best.season&&i.episode<best.episode)))best=i;return best;}
     void savePosition(){if(video!=null&&playing!=null&&ready&&!completed){int p=video.getCurrentPosition();if(p>=0)prefs.edit().putInt("pos:"+key(playing),p).apply();}}
     void leavePlayer(){savePosition();if(video!=null)video.stopPlayback();video=null;playing=null;ready=false;setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);setContentView(root);render();}
     @Override protected void onPause(){savePosition();if(video!=null&&video.isPlaying())video.pause();super.onPause();}

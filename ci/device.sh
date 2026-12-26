@@ -28,8 +28,8 @@ if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" != "1" 
 adb shell input keyevent 82
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb install -r app-debug.apk
+adb install -r -t app/build/outputs/apk/androidTest/$DEVICE/debug/app-$DEVICE-debug-androidTest.apk
 runner=$(adb shell pm list instrumentation | sed -n 's/^instrumentation:\([^ ]*SmokeRunner\).*/\1/p' | tr -d '\r' | head -1)
 test -n "$runner"
 timeout 150 adb shell am instrument -w -r "$runner" | tee "$RUNNER_TEMP/smoke.log"
