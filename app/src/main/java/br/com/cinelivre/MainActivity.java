@@ -140,13 +140,21 @@ public class MainActivity extends Activity {
             }
             public void afterTextChanged(Editable s){}
         });
-        HorizontalScrollView strip=new HorizontalScrollView(this);strip.setHorizontalScrollBarEnabled(false);
-        LinearLayout row=new LinearLayout(this);strip.addView(row);
-        for(String tab:new String[]{"Início","Filmes","Séries","Favoritos","Histórico",LIBRARY}){
-            TextView t=action(tab,FG,()->select(tab));t.setMinHeight(dp(37));tabs.put(tab,t);
-            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-2,dp(37));params.rightMargin=dp(7);row.addView(t,params);
+        LinearLayout row=new LinearLayout(this);
+        for(String tab:new String[]{"Início","Filmes","Séries","Salvos"}){
+            TextView t=action(tab,FG,()->select(tab));t.setPadding(0,0,0,0);t.setSingleLine();t.setTextSize(14);tabs.put(tab,t);
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-1,1);params.setMarginEnd(dp(4));row.addView(t,params);
         }
-        panel.addView(strip);gap(panel,5);
+        panel.addView(row,new LinearLayout.LayoutParams(-1,dp(41)));gap(panel,7);
+        filters=new LinearLayout(this);
+        genreButton=action("Gêneros ▾",FG,this::pickGenre);
+        yearButton=action("Ano ▾",FG,this::pickYear);
+        TextView reset=action("Limpar",RED,()->{genre=0;year="";openCatalog(address(baseSection),baseSection);});
+        for(TextView v:new TextView[]{genreButton,yearButton,reset}){
+            v.setSingleLine();v.setEllipsize(TextUtils.TruncateAt.END);v.setPadding(dp(5),0,dp(5),0);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,v==genreButton?2f:1f);lp.setMarginEnd(dp(4));filters.addView(v,lp);
+        }
+        panel.addView(filters,new LinearLayout.LayoutParams(-1,dp(39)));
         LinearLayout meta=new LinearLayout(this);meta.setGravity(Gravity.CENTER_VERTICAL);
         section=text("GoFilmes",15,FG,true);section.setSingleLine();section.setEllipsize(TextUtils.TruncateAt.END);
         meta.addView(section,new LinearLayout.LayoutParams(0,-2,1));
@@ -180,15 +188,44 @@ public class MainActivity extends Activity {
         search.clearFocus();
     }
     void setQuery(String s){handler.removeCallbacks(sendSearch);quiet=true;search.setText(s);quiet=false;}
+    int genre;
+    String year="";
+    LinearLayout filters;
+    TextView genreButton,yearButton;
+    void pickGenre(){
+        hideKeyboard();
+        new AlertDialog.Builder(this).setTitle("Gênero").setSingleChoiceItems(Genres.names,genre,(dialog,i)->{
+            dialog.dismiss();genre=i;openCatalog(address(baseSection),baseSection);
+        }).setNegativeButton("Cancelar",null).show();
+    }
+    void pickYear(){
+        hideKeyboard();
+        TreeSet<String> set=new TreeSet<>(Collections.reverseOrder());
+        for(Item item:current)if(!item.year.isEmpty()&&Genres.matches(baseSection,item.url,item.year,""))set.add(item.year);
+        if(!year.isEmpty())set.add(year);
+        ArrayList<String> years=new ArrayList<>(set);years.add(0,"Todos os anos");
+        new AlertDialog.Builder(this).setTitle("Ano nos títulos carregados").setSingleChoiceItems(years.toArray(new String[0]),year.isEmpty()?0:years.indexOf(year),(dialog,i)->{
+            dialog.dismiss();year=i==0?"":years.get(i);paintTabs();render();grid.setSelection(0);
+        }).setNegativeButton("Cancelar",null).show();
+    }
     void paintTabs(){
+        filters.setVisibility(online?View.VISIBLE:View.GONE);
+        genreButton.setText((genre==0?"Gêneros":Genres.names[genre])+" ▾");
+        yearButton.setText((year.isEmpty()?"Ano":year)+" ▾");
+        genreButton.setTextColor(genre==0?FG:RED);yearButton.setTextColor(year.isEmpty()?FG:RED);
         for(Map.Entry<String,TextView> e:tabs.entrySet()){
-            boolean on=filter.equals(e.getKey());TextView t=e.getValue();
+            boolean on=(online?baseSection:"Salvos").equals(e.getKey());TextView t=e.getValue();
             t.setBackground(rounded(on?0xffff6177:PANEL,20));t.setTextColor(on?BG:FG);t.setSelected(on);
         }
     }
-    String address(String name){return name.equals("Filmes")?SiteCatalog.MOVIES:name.equals("Séries")?SiteCatalog.SERIES:SiteCatalog.HOME;}
+    String address(String name){return Genres.page(name,genre);}
     void select(String tab){
         hideKeyboard();
+        if(tab.equals("Salvos")){
+            String[] choices={"Favoritos","Histórico",LIBRARY};
+            new AlertDialog.Builder(this).setTitle("Salvos").setItems(choices,(d,i)->local(choices[i])).show();return;
+        }
+        if(tab.equals("Início")){genre=0;year="";}
         if(tab.equals("Início")||tab.equals("Filmes")||tab.equals("Séries"))openCatalog(address(tab),tab);
         else local(tab);
     }
@@ -199,6 +236,7 @@ public class MainActivity extends Activity {
     void submitSearch(){
         String q=search.getText().toString().trim();
         if(!online){render();return;}
+        if(genre!=0){lastQuery=q;render();grid.setSelection(0);return;}
         if(q.equals(lastQuery)&&!current.isEmpty())return;
         lastQuery=q;
         filter=q.isEmpty()?baseSection:"Busca";paintTabs();
@@ -207,7 +245,7 @@ public class MainActivity extends Activity {
     void openCatalog(String url,String tab){
         if(!online)current.clear();
         online=true;filter=tab;baseSection=tab;lastQuery="";setQuery("");paintTabs();
-        search.setHint("Buscar filmes e séries no site");loadPage(url,false);
+        search.setHint(genre==0?"Buscar filmes e séries no site":"Buscar nos títulos carregados");loadPage(url,false);
     }
     void local(String name){
         ticket++;busy=false;online=false;filter=name;moreUrl="";setQuery("");paintTabs();
@@ -268,11 +306,14 @@ public class MainActivity extends Activity {
     }
     void render(){
         visible.clear();String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
-        for(Item m:current)if(online||q.isEmpty()||(m.label()+" "+m.description).toLowerCase(Locale.ROOT).contains(q))visible.add(m);
-        section.setText((online?lastQuery.isEmpty()?"GoFilmes":"Resultados":filter)+(busy?"  ·  Carregando…":"  ·  "+visible.size()));
+        for(Item m:current){
+            if(online&&!Genres.matches(baseSection,m.url,m.year,year))continue;
+            if((online&&genre==0)||q.isEmpty()||(m.label()+" "+m.description).toLowerCase(Locale.ROOT).contains(q))visible.add(m);
+        }
+        section.setText((online?lastQuery.isEmpty()?genre==0?baseSection:Genres.names[genre]:"Resultados":filter)+(busy?"  ·  Carregando…":"  ·  "+visible.size()));
         notice.setVisibility(View.GONE);
         if(visible.isEmpty()&&!busy){
-            message.setText(online?"Nenhum título encontrado. Tente outro nome ou use a busca no site.":filter.equals("Favoritos")?"Toque no coração da capa para salvar um título.":filter.equals("Histórico")?"Os títulos abertos aparecerão aqui.":"Nenhum título encontrado.");
+            message.setText(online?(!moreUrl.isEmpty()?"Sem resultados nesta página. Toque em Carregar mais ou limpe os filtros.":"Nenhum título encontrado. Tente outro nome ou limpe os filtros."):filter.equals("Favoritos")?"Toque no coração da capa para salvar um título.":filter.equals("Histórico")?"Os títulos abertos aparecerão aqui.":"Nenhum título encontrado.");
             notice.setVisibility(View.VISIBLE);tryAgain.setVisibility(View.GONE);openSite.setVisibility(online?View.VISIBLE:View.GONE);
             openSite.setOnClickListener(v->openWeb(pageUrl,"GoFilmes"));
         }
@@ -348,7 +389,7 @@ public class MainActivity extends Activity {
             try{
                 JSONArray cards=new JSONArray(data.getStringExtra("cards"));
                 pageUrl=data.getStringExtra("page");String next=data.getStringExtra("next");
-                ticket++;online=true;filter="Início";baseSection="Início";setQuery("");lastQuery="";paintTabs();
+                ticket++;if(!online||!pageUrl.equals(retryUrl)){genre=0;year="";baseSection="Início";}online=true;filter=baseSection;setQuery("");lastQuery="";paintTabs();
                 applyPage(new SourceImporter.Result("GoFilmes",cards,0,SiteCatalog.owns(next)?next:"",pageUrl),false);
                 toast(visible.size()+" títulos coletados");
             }catch(Exception e){toast("Não consegui ler os títulos da página.");}
@@ -360,7 +401,7 @@ public class MainActivity extends Activity {
             try{remember(new Item(SiteCatalog.card(u,name,"","")));}catch(Exception ignored){}
             openWeb(u,name);
         }else{
-            String path=SourceImporter.pathOf(u);
+            genre=0;year="";String path=SourceImporter.pathOf(u);
             openCatalog(u,path.startsWith("/filmes")?"Filmes":path.startsWith("/series")?"Séries":"Início");
         }
     }
@@ -368,12 +409,12 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Fontes").setItems(new String[]{
             "Atualizar catálogo do GoFilmes","Abrir site no app","Importar endereço","Adicionar vídeo ou episódio","Minha lista","Sobre o CineLivre"
         },(d,w)->{
-            if(w==0)openCatalog(SiteCatalog.HOME,"Início");
+            if(w==0)select("Início");
             if(w==1)openWeb(online?pageUrl:SiteCatalog.HOME,"GoFilmes");
             if(w==2)importDialog();
             if(w==3)addDialog();
             if(w==4)local(LIBRARY);
-            if(w==5)new AlertDialog.Builder(this).setTitle("CineLivre 1.2").setMessage(
+            if(w==5)new AlertDialog.Builder(this).setTitle("CineLivre 1.3").setMessage(
                 "As capas e os títulos são lidos da página do GoFilmes. A reprodução web usa o player do site e depende dos servidores externos. Use apenas fontes que você tenha autorização para acessar.\n\nOs favoritos e o histórico ficam neste aparelho. Os exemplos de Minha lista são obras da Blender Foundation. Créditos em Detalhes.\n\nstudio.blender.org/films/\ncreativecommons.org/licenses/by/3.0/\n\nAnálise de HTML com jsoup, licença MIT.").setPositiveButton("OK",null).show();
         }).show();
     }

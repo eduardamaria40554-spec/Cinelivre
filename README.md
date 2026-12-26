@@ -1,6 +1,12 @@
-# CineLivre 1.2
+# CineLivre 1.3
 
 Aplicativo Android em português, para Android 8 ou superior. O aplicativo abre o catálogo do GoFilmes ao iniciar. Os cartões são lidos no aparelho, com título, capa e ano quando disponíveis. A consulta usa a pesquisa do site, e as listas de filmes e séries permitem carregar a próxima página conforme a navegação. O app guarda no aparelho os destaques recentes, os favoritos e o histórico de títulos abertos.
+
+## Filtros
+
+Escolha Filmes ou Séries e toque em Gêneros. Aventura usa a página de ação e aventura em Séries. Ano e busca dentro de um gênero usam os títulos carregados. Carregar mais acrescenta os resultados da próxima página. Limpar remove os filtros. Favoritos, histórico e lista ficam em Salvos.
+
+O botão Ajuste oferece imagem completa ou zoom com recorte nas bordas. Para tela cheia com o mesmo zoom use o menu do app.
 
 ## Assistir
 
@@ -12,7 +18,7 @@ Se não for possível ler os cartões automaticamente, abra **+ Fonte → Abrir 
 
 **+ Fonte → Importar endereço** aceita o endereço do site, links de obras do GoFilmes e fontes HTTPS de JSON, M3U, HLS/M3U8 ou MP4. As listas pessoais ficam em Minha lista. A posição é salva no player nativo para vídeos diretos quando a mídia permite avançar. No player do site a retomada depende do provedor.
 
-O pacote desta versão é br.com.cinelivre.catalogo. Ele permite manter a versão 1.1 e seus dados no aparelho. Não há migração automática entre os dois apps. A compilação de teste do Actions gera uma assinatura de depuração por ambiente.
+O pacote desta versão é br.com.cinelivre.v13. Ele permite manter a versão 1.1 e seus dados no aparelho. Não há migração automática entre os dois apps. A compilação de teste do Actions gera uma assinatura de depuração por ambiente.
 
 ## Validação
 

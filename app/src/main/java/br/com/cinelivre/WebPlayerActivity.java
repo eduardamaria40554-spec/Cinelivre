@@ -25,7 +25,19 @@ public final class WebPlayerActivity extends Activity {
     WebView web;
     private View custom;
     private WebChromeClient.CustomViewCallback customCallback;
-    private boolean focus,wide,failed;
+    private boolean focus,wide,failed,userPage;
+    private int framing;
+    private void fit(){
+        if(web==null)return;
+        float scale=focus&&framing==1?1.08f:focus&&framing==2?1.18f:1f;
+        web.setScaleX(scale);web.setScaleY(scale);
+    }
+    private void framingMenu(){
+        new AlertDialog.Builder(this).setTitle("Enquadramento").setSingleChoiceItems(
+            new String[]{"Ajustar à tela","Ampliar 8%","Ampliar 18%"},framing,(dlg,i)->{
+                framing=i;dlg.dismiss();fit();
+            }).setMessage(null).show();
+    }
     private String focusScript,collectScript,start,initialName,active;
     private int navigation;
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -59,6 +71,7 @@ public final class WebPlayerActivity extends Activity {
         title.setTextColor(Color.WHITE);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         title.setText(initialName);
         bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        TextView adjust=button("Ajuste",this::framingMenu);bar.addView(adjust,new LinearLayout.LayoutParams(-2,-1));
         mode=button("Página",this::switchMode);bar.addView(mode,new LinearLayout.LayoutParams(-2,-1));
         TextView more=button("⋮",this::options);more.setTextSize(24);more.setContentDescription("Opções de reprodução");
         bar.addView(more,new LinearLayout.LayoutParams(-2,-1));box.addView(bar,new LinearLayout.LayoutParams(-1,dp(50)));
@@ -78,7 +91,7 @@ public final class WebPlayerActivity extends Activity {
         s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);
         s.setGeolocationEnabled(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSafeBrowsingEnabled(true);
-        s.setUseWideViewPort(true);s.setLoadWithOverviewMode(true);s.setMediaPlaybackRequiresUserGesture(true);
+        s.setUseWideViewPort(false);s.setLoadWithOverviewMode(false);s.setMediaPlaybackRequiresUserGesture(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         web.setDownloadListener((url,agent,disposition,type,length)->notifyUser("Download externo bloqueado."));
         web.setWebChromeClient(new Chrome());web.setWebViewClient(new Pages());
@@ -87,7 +100,7 @@ public final class WebPlayerActivity extends Activity {
     private void notifyUser(String m){Toast.makeText(this,m,Toast.LENGTH_SHORT).show();}
     private void load(String url){
         if(!SiteCatalog.owns(url)||web==null)return;
-        active=url;failed=false;info.setVisibility(View.GONE);web.setVisibility(View.VISIBLE);
+        active=url;failed=false;userPage=false;focus=SiteCatalog.detail(url);fit();info.setVisibility(View.GONE);web.setVisibility(View.VISIBLE);
         title.setText(url.equals(start)?initialName:SiteCatalog.detail(url)?SiteCatalog.label(url):"GoFilmes");
         web.loadUrl(url);
     }
@@ -105,7 +118,21 @@ public final class WebPlayerActivity extends Activity {
     private void fullscreen(){
         boolean full=wide||custom!=null;
         bar.setVisibility(full?View.GONE:View.VISIBLE);
-        root.setFitsSystemWindows(!full);root.requestApplyInsets();
+        root.setFitsSystemWindows(!full);
+        if(full)root.setPadding(0,0,0,0);
+        WindowManager.LayoutParams lp=getWindow().getAttributes();
+        if(Build.VERSION.SDK_INT>=28){lp.layoutInDisplayCutoutMode=full?1:0;getWindow().setAttributes(lp);}
+        if(Build.VERSION.SDK_INT>=30){
+            getWindow().setDecorFitsSystemWindows(false);
+            WindowInsetsController controller=getWindow().getInsetsController();
+            if(controller!=null){
+                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                if(full)controller.hide(WindowInsets.Type.systemBars());else controller.show(WindowInsets.Type.systemBars());
+            }
+        }
+        root.requestApplyInsets();
+        if(web!=null)web.post(()->{if(web!=null){web.requestLayout();fit();if(focus&&custom==null)locate(navigation,0);}});
+        if(Build.VERSION.SDK_INT>=30)return;
         getWindow().getDecorView().setSystemUiVisibility(full?
                 View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|
                 View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_STABLE:View.SYSTEM_UI_FLAG_VISIBLE);
@@ -124,20 +151,20 @@ public final class WebPlayerActivity extends Activity {
         if(!SiteCatalog.detail(active)){collect();return;}
         info.setVisibility(View.GONE);navigation++;
         if(focus){
-            focus=false;mode.setText("Player");
+            focus=false;userPage=true;fit();mode.setText("Player");
             web.evaluateJavascript("(function(){document.getElementById('cl-player-layout')?.remove();document.querySelectorAll('[data-cl-target],[data-cl-full]').forEach(n=>{n.removeAttribute('data-cl-full');n.removeAttribute('data-cl-target')});})()",null);
         }else{
-            focus=true;mode.setText("Página");locate(navigation,0);
+            userPage=false;focus=true;fit();mode.setText("Página");locate(navigation,0);
         }
     }
     private void locate(int ticket,int attempt){
-        if(ticket!=navigation||web==null||failed||!focus||!SiteCatalog.detail(web.getUrl()))return;
+        if(ticket!=navigation||web==null||failed||!focus||!SiteCatalog.detail(active)||!SiteCatalog.owns(web.getUrl()))return;
         web.evaluateJavascript(focusScript,answer->{
             if(ticket!=navigation||web==null||failed||!focus)return;
-            if("true".equals(answer)){info.setVisibility(View.GONE);return;}
+            if("true".equals(answer)){fit();info.setVisibility(View.GONE);return;}
             if(attempt<6)handler.postDelayed(()->locate(ticket,attempt+1),800);
             else{
-                focus=false;mode.setText("Player");info.setText("Não localizei o player. Toque aqui para procurar de novo ou use a página abaixo.");info.setVisibility(View.VISIBLE);
+                focus=false;fit();mode.setText("Player");info.setText("Não localizei o player. Toque aqui para procurar de novo ou use a página abaixo.");info.setVisibility(View.VISIBLE);
             }
         });
     }
@@ -174,15 +201,19 @@ public final class WebPlayerActivity extends Activity {
         }
         @Override public void onPageStarted(WebView v,String url,Bitmap icon){
             if(!SiteCatalog.owns(url)){v.stopLoading();return;}
-            navigation++;active=url;failed=false;focus=SiteCatalog.detail(url);
+            navigation++;active=url;failed=false;userPage=false;focus=SiteCatalog.detail(url);fit();
             mode.setText(focus?"Página":"Coletar");mode.setEnabled(true);info.setVisibility(View.GONE);
             title.setText(url.equals(start)?initialName:focus?SiteCatalog.label(url):"GoFilmes");
             progress.setVisibility(View.VISIBLE);progress.setProgress(0);
         }
+        private void layoutPage(WebView v){
+            if(web==null||failed||!SiteCatalog.detail(v.getUrl())||userPage)return;
+            active=v.getUrl();focus=true;mode.setText("Página");locate(++navigation,0);
+        }
+        @Override public void onPageCommitVisible(WebView v,String url){ layoutPage(v); }
         @Override public void onPageFinished(WebView v,String url){
-            if(web==null||failed||!SiteCatalog.owns(url)||!url.equals(v.getUrl()))return;
-            progress.setVisibility(View.GONE);
-            if(focus)locate(navigation,0);
+            if(web==null||failed||!SiteCatalog.owns(v.getUrl()))return;
+            progress.setVisibility(View.GONE);layoutPage(v);
         }
         @Override public void onReceivedError(WebView v,WebResourceRequest request,WebResourceError error){
             if(request.isForMainFrame()&&web!=null)error("Falha ao abrir o site ("+error.getErrorCode()+"). Verifique a conexão e tente novamente.");

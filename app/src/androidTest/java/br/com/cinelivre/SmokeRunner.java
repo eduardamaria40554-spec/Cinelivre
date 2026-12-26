@@ -55,7 +55,7 @@ public final class SmokeRunner extends Instrumentation {
             waitForIdleSync();
             final AtomicInteger count=new AtomicInteger();
             final AtomicReference<MainActivity.Item> movie=new AtomicReference<>();
-            for(int k=0;k<36;k++){
+            for(int k=0;k<48;k++){
                 runOnMainSync(()->{
                     GridView g=findGrid(home.getWindow().getDecorView());
                     if(g==null)return;
@@ -82,8 +82,10 @@ public final class SmokeRunner extends Instrumentation {
                 result.putBoolean("live_embedded_player",actual);
                 result.putString("page_status",evaluate(web,"[document.readyState,document.querySelectorAll('iframe').length,document.querySelectorAll('.bd > iframe').length,!!document.querySelector('.bd>iframe[data-cl-target]')]"));
             }
+            runOnMainSync(()->web.stopLoading());
+            SystemClock.sleep(450);
             String fixture="<html><head><meta name='viewport' content='width=device-width, initial-scale=1'></head><body>"+
-                "<div class='bd'><p>Amostra local</p><iframe allowfullscreen style='width:100%;height:400px' "+
+                "<div class='bd' style='margin:24px;padding:16px;transform:translate(8px,16px);max-width:75%;overflow:hidden'><p>Amostra local</p><iframe allowfullscreen style='width:100%;height:400px' "+
                 "srcdoc=\"<body style='margin:0;background:black'><video muted loop playsinline style='width:100vw;height:100vh' onclick='this.play()' src='data:video/webm;base64,"+CLIP+"'></video></body>\"></iframe></div></body></html>";
             runOnMainSync(()->{
                 web.stopLoading();
@@ -92,10 +94,16 @@ public final class SmokeRunner extends Instrumentation {
             String probe="document.querySelector('iframe[data-cl-target]')?.contentDocument?.querySelector('video')";
             if(!eventually(web,"!!("+probe+")",12))throw new Exception("No focused fixture player: "+evaluate(web,"[document.readyState, location.pathname, document.querySelectorAll('iframe').length, !!document.querySelector('[data-cl-target]'), !!document.querySelector('iframe')?.contentDocument, document.querySelector('iframe')?.getBoundingClientRect()?.width]"));
             if(!eventually(web,"("+probe+")?.readyState>=1",10))throw new Exception("Video metadata failed");
+            String fits="(function(){var r=document.querySelector('iframe').getBoundingClientRect();return Math.abs(r.x)<2&&Math.abs(r.y)<2&&Math.abs(r.width-innerWidth)<2&&Math.abs(r.height-innerHeight)<2;})()";
+            if(!eventually(web,fits,4))throw new Exception("Frame does not fit "+evaluate(web,"[document.querySelector('iframe').getBoundingClientRect(),innerWidth,innerHeight]"));
+            result.putString("frame","FIT_OK");
             SystemClock.sleep(350);tap(web);
             if(!eventually(web,"("+probe+")?.currentTime>0.1 && !("+probe+").paused",8))
                 throw new Exception("No progress on fixture "+evaluate(web,"[("+probe+").readyState,("+probe+").error?.code,("+probe+").paused]"));
             result.putString("media","PLAYBACK_OK");
+            runOnMainSync(()->screen.setRequestedOrientation(0));
+            if(!eventually(web,"innerWidth>innerHeight && "+fits,10))throw new Exception("Landscape fit failed");
+            result.putString("landscape","FIT_OK");
             runOnMainSync(screen::finish);waitForIdleSync();
             result.putString("summary","CINELIVRE_SMOKE_OK");
             finish(Activity.RESULT_OK,result);
