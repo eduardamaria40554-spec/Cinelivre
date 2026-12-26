@@ -120,7 +120,13 @@ public final class SmokeRunner extends Instrumentation {
             String fits="(function(){var r=document.querySelector('iframe').getBoundingClientRect();return Math.abs(r.x)<2&&Math.abs(r.y)<2&&Math.abs(r.width-innerWidth)<2&&Math.abs(r.height-innerHeight)<2;})()";
             if(!eventually(web,fits,4))throw new Exception("Frame does not fit "+evaluate(web,"[document.querySelector('iframe').getBoundingClientRect(),innerWidth,innerHeight]"));
             result.putString("frame","FIT_OK");
-            SystemClock.sleep(350);tap(web);
+            SystemClock.sleep(350);
+            if(BuildConfig.TV){
+                runOnMainSync(screen::cursor);waitForIdleSync();
+                sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
+                sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
+                runOnMainSync(screen::cursor);
+            }else tap(web);
             if(!eventually(web,"("+probe+")?.currentTime>0.1 && !("+probe+").paused",8))
                 throw new Exception("No progress on fixture "+evaluate(web,"[("+probe+").readyState,("+probe+").error?.code,("+probe+").paused]"));
             result.putString("media","PLAYBACK_OK");
@@ -152,6 +158,26 @@ public final class SmokeRunner extends Instrumentation {
             result.putString("manual","NEXT_OK");
             if(!eventually(web,"location.href==='"+third+"'",18))throw new Exception("Auto next failed "+evaluate(web,"[location.href,("+probe+")?.currentTime,("+probe+")?.ended,("+probe+")?.paused]"));
             result.putString("automatic","AUTO_OK");
+            String show=SiteCatalog.HOME+"serie/assistir-demo-online/";
+            String inner="https://player.example.test/serie";
+            runOnMainSync(()->{
+                web.setWebViewClient(screen.new Pages(){
+                    @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view,android.webkit.WebResourceRequest request){
+                        String u=request.getUrl().toString();
+                        if(u.equals(show)||u.equals(inner)){
+                            String body=u.equals(show)?"<div class='bd'><iframe style='height:300px;width:100%' src='"+inner+"'></iframe></div>":
+                                "<div class='card-body'><ul><li><a onclick='document.body.style.backgroundColor=1'>Episódio 1</a></li><li><a onclick='parent.postMessage(22,&quot;*&quot;)'>Episódio 2</a></li></ul></div><script>document.querySelector('a').click()</script>";
+                            if(u.equals(show))body="<script>addEventListener('message',e=>{if(e.data===22)document.title='series-ok'})</script>"+body;
+                            return new android.webkit.WebResourceResponse("text/html","UTF-8",new java.io.ByteArrayInputStream(body.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                        }
+                        return super.shouldInterceptRequest(view,request);
+                    }
+                });web.loadUrl(show);
+            });
+            if(!eventually(web,"location.href==='"+show+"'&&!!document.querySelector('[data-cl-target]')&&document.readyState==='complete'",10))throw new Exception("Series fixture missing");
+            SystemClock.sleep(1600);runOnMainSync(screen::skip);
+            if(!eventually(web,"document.title==='series-ok'",7))throw new Exception("Embedded sequence failed");
+            result.putString("series","SERIES_OK");
             runOnMainSync(screen::finish);waitForIdleSync();
             result.putString("summary","CINELIVRE_SMOKE_OK");
             finish(Activity.RESULT_OK,result);

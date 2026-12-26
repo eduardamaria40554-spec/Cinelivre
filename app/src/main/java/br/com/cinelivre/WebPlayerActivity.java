@@ -131,6 +131,7 @@ public final class WebPlayerActivity extends Activity {
         nextButton=button("Próximo",this::skip);nextButton.setContentDescription("Próximo episódio");
         bar.addView(nextButton,new LinearLayout.LayoutParams(-2,-1));
         TextView adjust=button("Ajuste",this::framingMenu);bar.addView(adjust,new LinearLayout.LayoutParams(-2,-1));
+        if(BuildConfig.TV)bar.addView(button("Cursor",this::cursor),new LinearLayout.LayoutParams(-2,-1));
         mode=button("Página",this::switchMode);bar.addView(mode,new LinearLayout.LayoutParams(-2,-1));
         TextView more=button("⋮",this::options);more.setTextSize(24);more.setContentDescription("Opções de reprodução");
         bar.addView(more,new LinearLayout.LayoutParams(-2,-1));box.addView(bar,new LinearLayout.LayoutParams(-1,dp(50)));
@@ -316,6 +317,51 @@ public final class WebPlayerActivity extends Activity {
         @Override public boolean onJsConfirm(WebView v,String url,String message,JsResult r){r.cancel();return true;}
         @Override public boolean onJsPrompt(WebView v,String url,String m,String val,JsPromptResult r){r.cancel();return true;}
     }
+    private View pointer;
+    private float cx,cy;
+    void cursor(){
+        if(web==null)return;
+        if(pointer!=null){content.removeView(pointer);pointer=null;web.requestFocus();return;}
+        pointer=new View(this);
+        android.graphics.drawable.GradientDrawable dot=new android.graphics.drawable.GradientDrawable();
+        dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        dot.setColor(0x99ff335d);dot.setStroke(dp(2),Color.WHITE);
+        pointer.setBackground(dot);pointer.setElevation(dp(12));
+        content.addView(pointer,new FrameLayout.LayoutParams(dp(18),dp(18)));
+        cx=content.getWidth()/2f;cy=content.getHeight()/2f;movePointer(0,0);
+        notifyUser("Setas movem o cursor. OK seleciona. Voltar sai do cursor.");
+    }
+    private void movePointer(int dx,int dy){
+        if(pointer==null||web==null)return;
+        if(cy+dy>content.getHeight()||cy+dy<0)web.scrollBy(0,dy*3);
+        cx=Math.max(1,Math.min(content.getWidth()-1,cx+dx));
+        cy=Math.max(1,Math.min(content.getHeight()-1,cy+dy));
+        pointer.setX(cx-dp(9));pointer.setY(cy-dp(9));
+    }
+    private void pointClick(){
+        long now=SystemClock.uptimeMillis();
+        float x=(cx-web.getWidth()/2f)/web.getScaleX()+web.getWidth()/2f;
+        float y=(cy-web.getHeight()/2f)/web.getScaleY()+web.getHeight()/2f;
+        for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}){
+            MotionEvent m=MotionEvent.obtain(now,SystemClock.uptimeMillis(),action,x,y,0);
+            web.dispatchTouchEvent(m);m.recycle();
+        }
+    }
+    @Override public boolean dispatchKeyEvent(KeyEvent e){
+        int k=e.getKeyCode();
+        if(pointer!=null&&web!=null&&custom==null&&((k>=19&&k<=23)||k==KeyEvent.KEYCODE_ENTER)){
+            if(e.getAction()==KeyEvent.ACTION_DOWN){
+                int step=dp(e.getRepeatCount()>4?23:8);
+                if(k==KeyEvent.KEYCODE_DPAD_CENTER||k==KeyEvent.KEYCODE_ENTER){if(e.getRepeatCount()==0)pointClick();}
+                else movePointer(k==21?-step:k==22?step:0,k==19?-step:k==20?step:0);
+            }
+            return true;
+        }
+        if(BuildConfig.TV&&k==KeyEvent.KEYCODE_MEDIA_NEXT&&SiteCatalog.series(active)){
+            if(e.getAction()==KeyEvent.ACTION_DOWN&&e.getRepeatCount()==0)skip();return true;
+        }
+        return super.dispatchKeyEvent(e);
+    }
     @Override public boolean onKeyDown(int code,KeyEvent e){
         if(code==KeyEvent.KEYCODE_MEDIA_NEXT&&SiteCatalog.series(active)){if(e.getRepeatCount()==0)skip();return true;}
         if(code==KeyEvent.KEYCODE_MENU){if(wide){wide=false;fullscreen();}else options();return true;}
@@ -326,6 +372,7 @@ public final class WebPlayerActivity extends Activity {
     }
     @Override public void onBackPressed(){
         if(custom!=null)hideCustom();
+        else if(pointer!=null)cursor();
         else if(wide){wide=false;fullscreen();}
         else if(SiteCatalog.show(start)&&SiteCatalog.episode(active))load(start);
         else if(web!=null&&web.canGoBack()&&!SiteCatalog.detail(start))web.goBack();

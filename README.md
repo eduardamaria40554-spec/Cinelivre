@@ -5,3 +5,5 @@ A versão mobile atende celulares e a versão tv inclui inicialização Leanback
 Próximo usa o link do site ou o seletor de episódios do provedor. Fontes permite desligar o avanço automático. O suporte depende do WebView atualizado, do evento de fim, dos controles disponíveis e das regras de reprodução do provedor. Na TV, pressione para cima no topo da página para voltar aos controles ou use a tecla de mídia Próximo. O aplicativo não contorna controles de acesso.
 
 O fluxo Android gera APKs de teste assinados separadamente. Os pacotes são independentes da versão anterior. Os testes usam mídia local e páginas simuladas para verificar o enquadramento e a troca de episódios.
+
+Na TV, selecione Cursor para usar as setas como ponteiro. OK toca no controle do player e Voltar encerra o modo cursor.

@@ -187,7 +187,7 @@ public class MainActivity extends Activity {
         message=text("",14,FG,false);message.setPadding(dp(4),0,dp(4),dp(4));notice.addView(message);
         LinearLayout controls=new LinearLayout(this);
         tryAgain=action("Tentar de novo",RED,()->loadPage(retryUrl,false));
-        openSite=action("Abrir site",FG,()->openWeb(pageUrl,"GoFilmes"));
+        openSite=action("Abrir site",FG,()->openWeb(pageUrl,SiteCatalog.brand(pageUrl)));
         controls.addView(tryAgain);controls.addView(openSite);notice.addView(controls);
         notice.setVisibility(View.GONE);panel.addView(notice);
         grid=new GridView(this);grid.setNumColumns(GridView.AUTO_FIT);
@@ -360,7 +360,7 @@ public class MainActivity extends Activity {
                     String why=e instanceof IOException?e.getMessage():"Não foi possível ler o catálogo.";
                     message.setText((current.isEmpty()?"":"Exibindo os títulos já carregados. ")+why);
                     tryAgain.setOnClickListener(v->loadPage(url,append));
-                    openSite.setOnClickListener(v->openWeb(url,"GoFilmes"));
+                    openSite.setOnClickListener(v->openWeb(url,SiteCatalog.brand(url)));
                     tryAgain.setVisibility(View.VISIBLE);openSite.setVisibility(View.VISIBLE);notice.setVisibility(View.VISIBLE);
                 });
             }
@@ -389,7 +389,7 @@ public class MainActivity extends Activity {
         if(visible.isEmpty()&&!busy){
             message.setText(online?(!moreUrl.isEmpty()?"Sem resultados nesta página. Toque em Carregar mais ou limpe os filtros.":"Nenhum título encontrado. Tente outro nome ou limpe os filtros."):filter.equals("Favoritos")?"Toque no coração da capa para salvar um título.":filter.equals("Histórico")?"Os títulos abertos aparecerão aqui.":"Nenhum título encontrado.");
             notice.setVisibility(View.VISIBLE);tryAgain.setVisibility(View.GONE);openSite.setVisibility(online?View.VISIBLE:View.GONE);
-            openSite.setOnClickListener(v->openWeb(pageUrl,"GoFilmes"));
+            openSite.setOnClickListener(v->openWeb(pageUrl,SiteCatalog.brand(pageUrl)));
         }
         adapter.notifyDataSetChanged();showMore(visible.size()<8);
     }
@@ -464,7 +464,7 @@ public class MainActivity extends Activity {
                 JSONArray cards=new JSONArray(data.getStringExtra("cards"));
                 pageUrl=data.getStringExtra("page");String next=data.getStringExtra("next");
                 ticket++;if(!online||!pageUrl.equals(retryUrl)){genre=0;year="";baseSection=SiteCatalog.anime(pageUrl)?"Animes":"Início";}online=true;filter=baseSection;setQuery("");lastQuery="";paintTabs();
-                applyPage(new SourceImporter.Result("GoFilmes",cards,0,SiteCatalog.owns(next)?next:"",pageUrl),false);
+                applyPage(new SourceImporter.Result(SiteCatalog.brand(pageUrl),cards,0,SiteCatalog.owns(next)?next:"",pageUrl),false);
                 toast(visible.size()+" títulos coletados");
             }catch(Exception e){toast("Não consegui ler os títulos da página.");}
         }else if(!online)refreshLocal();
@@ -505,7 +505,7 @@ public class MainActivity extends Activity {
     void importDialog(){
         if(importing){toast("Já existe uma importação em andamento.");return;}
         LinearLayout l=vertical();l.setPadding(dp(20),dp(8),dp(20),dp(8));
-        addText(l,"Cole a página do GoFilmes ou um link HTTPS de JSON, M3U, M3U8 ou MP4.",14,MUTED,false);
+        addText(l,"Cole a página do GoFilmes, do Animes Online ou um link HTTPS de JSON, M3U, M3U8 ou MP4.",14,MUTED,false);
         EditText url=field(l,"https://gofilmes.skin/");url.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
         EditText title=field(l,"Título (opcional, para um vídeo)");
         CheckBox agree=new CheckBox(this);agree.setText("Tenho autorização para acessar esta fonte.");l.addView(agree);
