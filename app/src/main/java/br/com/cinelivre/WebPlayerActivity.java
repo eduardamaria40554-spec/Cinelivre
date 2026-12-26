@@ -338,14 +338,18 @@ public final class WebPlayerActivity extends Activity {
         cy=Math.max(1,Math.min(content.getHeight()-1,cy+dy));
         pointer.setX(cx-dp(9));pointer.setY(cy-dp(9));
     }
+    private void tapAt(long start,int action,float x,float y){
+        MotionEvent m=MotionEvent.obtain(start,SystemClock.uptimeMillis(),action,x,y,0);
+        m.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        try{dispatchTouchEvent(m);}finally{m.recycle();}
+    }
     private void pointClick(){
+        if(web==null||pointer==null)return;
+        int[] at=new int[2];content.getLocationInWindow(at);
+        float x=at[0]+cx,y=at[1]+cy;
         long now=SystemClock.uptimeMillis();
-        float x=(cx-web.getWidth()/2f)/web.getScaleX()+web.getWidth()/2f;
-        float y=(cy-web.getHeight()/2f)/web.getScaleY()+web.getHeight()/2f;
-        for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}){
-            MotionEvent m=MotionEvent.obtain(now,SystemClock.uptimeMillis(),action,x,y,0);
-            web.dispatchTouchEvent(m);m.recycle();
-        }
+        tapAt(now,MotionEvent.ACTION_DOWN,x,y);
+        handler.postDelayed(()->{if(web!=null)tapAt(now,MotionEvent.ACTION_UP,x,y);},85);
     }
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         int k=e.getKeyCode();

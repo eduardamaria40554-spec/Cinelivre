@@ -120,11 +120,12 @@ public final class SmokeRunner extends Instrumentation {
             String fits="(function(){var r=document.querySelector('iframe').getBoundingClientRect();return Math.abs(r.x)<2&&Math.abs(r.y)<2&&Math.abs(r.width-innerWidth)<2&&Math.abs(r.height-innerHeight)<2;})()";
             if(!eventually(web,fits,4))throw new Exception("Frame does not fit "+evaluate(web,"[document.querySelector('iframe').getBoundingClientRect(),innerWidth,innerHeight]"));
             result.putString("frame","FIT_OK");
-            SystemClock.sleep(350);
+            SystemClock.sleep(650);
             if(BuildConfig.TV){
                 runOnMainSync(screen::cursor);waitForIdleSync();
-                sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
+                SystemClock.sleep(400);sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);SystemClock.sleep(180);
                 sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
+                SystemClock.sleep(600);waitForIdleSync();
                 runOnMainSync(screen::cursor);
             }else tap(web);
             if(!eventually(web,"("+probe+")?.currentTime>0.1 && !("+probe+").paused",8))
