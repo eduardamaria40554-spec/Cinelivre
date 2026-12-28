@@ -35,7 +35,42 @@ public class MainActivity extends Activity {
         }
         String label(){return kind.equals("Série")&&!series.trim().isEmpty()?series+" · T"+season+" E"+episode+" · "+title:title;}
     }
-    @Override public void onCreate(Bundle b){super.onCreate(b);prefs=getSharedPreferences("library",MODE_PRIVATE);load();home();openCatalog(SiteCatalog.HOME,"Início");handler.postDelayed(checkpoint,3000);}
+    boolean recovery;
+    @Override public void onCreate(Bundle b){
+        super.onCreate(b);
+        prefs=getSharedPreferences("library",MODE_PRIVATE);
+        if(!BuildConfig.TV){load();home();openCatalog(SiteCatalog.HOME,"Início");handler.postDelayed(checkpoint,3000);return;}
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        LinearLayout splash=vertical();splash.setBackgroundColor(BG);splash.setGravity(Gravity.CENTER);
+        splash.addView(text("CineLivre TV",32,FG,true));gap(splash,12);splash.addView(text("Abrindo catálogo…",17,RED,false));
+        setContentView(splash);
+        splash.post(()->{
+            if(isDestroyed()||isFinishing())return;
+            try{
+                load();home();
+                handler.postDelayed(checkpoint,3000);
+                root.post(()->{
+                    if(isDestroyed()||isFinishing()||recovery||ticket!=0||!online)return;
+                    try{openCatalog(SiteCatalog.HOME,"Início");}
+                    catch(RuntimeException|LinkageError e){recover(e);}
+                });
+            }catch(RuntimeException|LinkageError e){recover(e);}
+        });
+    }
+    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=10)posters.trim();}
+    private void recover(Throwable failure){
+        android.util.Log.e("CineLivre","TV startup",failure);
+        recovery=true;ticket++;
+        LinearLayout box=vertical();box.setGravity(Gravity.CENTER);box.setBackgroundColor(BG);
+        box.addView(text("CineLivre TV 1.5",26,FG,true));gap(box,10);
+        box.addView(text("O catálogo não iniciou. Você pode abrir uma fonte diretamente.",16,FG,false));
+        box.addView(text("TV-01 • "+failure.getClass().getSimpleName()+" • Android "+Build.VERSION.RELEASE,15,MUTED,false));
+        gap(box,14);
+        Button retry=button("Tentar novamente",this::recreate);box.addView(retry);
+        box.addView(button("GoFilmes",()->openWeb(SiteCatalog.HOME,"GoFilmes")));
+        box.addView(button("Animes Online",()->openWeb(SiteCatalog.ANIME,"Animes Online")));
+        setContentView(box);retry.requestFocus();
+    }
     int dp(float n){return (int)(getResources().getDisplayMetrics().density*n+.5f);}
     GradientDrawable rounded(int color,int rad){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(rad));return d;}
     TextView text(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(null,Typeface.BOLD);return t;}
@@ -201,7 +236,7 @@ public class MainActivity extends Activity {
         panel.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
         more=action("Carregar mais",RED,()->{if(!busy&&!moreUrl.isEmpty())loadPage(moreUrl,true);});
         more.setVisibility(View.GONE);panel.addView(more,new LinearLayout.LayoutParams(-1,dp(44)));
-        panel.setFocusableInTouchMode(true);if(BuildConfig.TV){panel.setFocusable(false);tabs.get("Início").requestFocus();
+        panel.setFocusableInTouchMode(true);if(BuildConfig.TV){panel.setFocusable(false);search.setFocusableInTouchMode(false);tabs.get("Início").setFocusableInTouchMode(true);tabs.get("Início").requestFocus();
             grid.setSelector(Remote.ring(this));grid.setDrawSelectorOnTop(true);
             grid.setOnItemClickListener((a,v,i,k)->v.performClick());
             grid.setOnItemLongClickListener((a,v,i,k)->v.performLongClick());
@@ -209,6 +244,7 @@ public class MainActivity extends Activity {
     }
     void showMore(boolean nearEnd){more.setVisibility(nearEnd&&online&&!busy&&!moreUrl.isEmpty()?View.VISIBLE:View.GONE);}
     void hideKeyboard(){
+        if(search==null||recovery)return;
         ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(search.getWindowToken(),0);
         search.clearFocus();
     }
@@ -301,7 +337,7 @@ public class MainActivity extends Activity {
             net.execute(()->{
                 JSONArray tmp=null;String issue="";
                 try{tmp=SourceImporter.fetch(target,"").entries;}
-                catch(Exception e){issue=SiteCatalog.brand(target)+" • "+(e.getMessage()==null?"indisponível":e.getMessage());}
+                catch(Exception|LinkageError e){issue=SiteCatalog.brand(target)+" • "+(e.getMessage()==null?"indisponível":e.getMessage());}
                 final JSONArray output=tmp;final String err=issue;
                 runOnUiThread(()->{
                     if(id!=ticket||isDestroyed()||isFinishing())return;
@@ -353,7 +389,7 @@ public class MainActivity extends Activity {
                 SourceImporter.Result result=SourceImporter.fetch(url,"");
                 if(!SiteCatalog.owns(result.page))throw new IOException("A página não retornou o catálogo esperado.");
                 runOnUiThread(()->{if(id==ticket&&!isDestroyed()&&!isFinishing())applyPage(result,append);});
-            }catch(Exception e){
+            }catch(Exception|LinkageError e){
                 runOnUiThread(()->{
                     if(id!=ticket||isDestroyed()||isFinishing())return;
                     busy=false;loading.setVisibility(View.INVISIBLE);render();
@@ -458,7 +494,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
-        if(request!=SITE)return;
+        if(request!=SITE||recovery)return;
         if(result==RESULT_OK&&data!=null&&SiteCatalog.owns(data.getStringExtra("page"))){
             try{
                 JSONArray cards=new JSONArray(data.getStringExtra("cards"));
@@ -491,7 +527,7 @@ public class MainActivity extends Activity {
             if(w==2)importDialog();
             if(w==3)addDialog();
             if(w==4)local(LIBRARY);
-            if(w==5)new AlertDialog.Builder(this).setTitle("CineLivre 1.4").setMessage(
+            if(w==5)new AlertDialog.Builder(this).setTitle(BuildConfig.TV?"CineLivre TV 1.5":"CineLivre 1.4").setMessage(
                 "As capas e os títulos são lidos do GoFilmes e do Animes Online. A reprodução web usa o player do site e depende dos servidores externos. Use apenas fontes que você tenha autorização para acessar.\n\nOs favoritos e o histórico ficam neste aparelho. Os exemplos de Minha lista são obras da Blender Foundation. Créditos em Detalhes.\n\nstudio.blender.org/films/\ncreativecommons.org/licenses/by/3.0/\n\nAnálise de HTML com jsoup, licença MIT.").setPositiveButton("OK",null).show();
         }).show();
     }
@@ -539,6 +575,7 @@ public class MainActivity extends Activity {
         if(video!=null)video.stopPlayback();super.onDestroy();
     }
     @Override public void onBackPressed(){
+        if(recovery){finish();return;}
         if(video!=null)leavePlayer();
         else if(search.hasFocus()){hideKeyboard();}
         else if(!search.getText().toString().isEmpty()){setQuery("");submitSearch();}

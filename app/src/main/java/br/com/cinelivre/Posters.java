@@ -9,10 +9,10 @@ import java.net.*;
 import java.util.concurrent.*;
 
 final class Posters {
-    private final LruCache<String,Bitmap> cache=new LruCache<String,Bitmap>(12*1024*1024){
+    private final LruCache<String,Bitmap> cache=new LruCache<String,Bitmap>((BuildConfig.TV?5:12)*1024*1024){
         @Override protected int sizeOf(String key,Bitmap image){return image.getByteCount();}
     };
-    private final ExecutorService pool=Executors.newFixedThreadPool(4);
+    private final ExecutorService pool=Executors.newFixedThreadPool(BuildConfig.TV?1:4);
     private final Handler ui=new Handler(Looper.getMainLooper());
     private volatile boolean closed;
     void bind(ImageView target,String url){
@@ -21,9 +21,9 @@ final class Posters {
         Bitmap cached=cache.get(url);
         if(cached!=null){target.setImageBitmap(cached);return;}
         pool.execute(()->{
-            if(closed)return;
+            if(closed||!url.equals(target.getTag()))return;
             Bitmap img=cache.get(url);
-            if(img==null)img=download(url);
+            if(img==null)try{img=download(url);}catch(OutOfMemoryError e){cache.evictAll();return;}
             if(img==null||closed)return;
             cache.put(url,img);
             final Bitmap loaded=img;
@@ -43,11 +43,12 @@ final class Posters {
                 byte[] data=bytes.toByteArray();BitmapFactory.Options bounds=new BitmapFactory.Options();
                 bounds.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(data,0,data.length,bounds);
                 if(bounds.outWidth<=0||bounds.outHeight<=0||bounds.outHeight>9000||bounds.outWidth>9000)return null;
-                BitmapFactory.Options opts=new BitmapFactory.Options();opts.inSampleSize=1;
+                BitmapFactory.Options opts=new BitmapFactory.Options();opts.inSampleSize=1;if(BuildConfig.TV)opts.inPreferredConfig=Bitmap.Config.RGB_565;
                 while(bounds.outWidth/opts.inSampleSize>600||bounds.outHeight/opts.inSampleSize>900)opts.inSampleSize*=2;
                 return BitmapFactory.decodeByteArray(data,0,data.length,opts);
             }
         }catch(Exception ignored){return null;}finally{if(c!=null)c.disconnect();}
     }
+    void trim(){cache.evictAll();}
     void close(){closed=true;pool.shutdownNow();ui.removeCallbacksAndMessages(null);cache.evictAll();}
 }

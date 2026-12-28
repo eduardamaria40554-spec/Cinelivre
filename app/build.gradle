@@ -7,7 +7,7 @@ android {
     flavorDimensions "device"
     productFlavors {
         mobile { dimension "device"; applicationIdSuffix ".mobile"; buildConfigField "boolean","TV","false"; resValue "string","app_name","CineLivre 1.4" }
-        tv { dimension "device"; applicationIdSuffix ".tv"; buildConfigField "boolean","TV","true"; resValue "string","app_name","CineLivre TV 1.4" }
+        tv { dimension "device"; applicationId "br.com.cinelivre.tv15"; versionCode 6; versionName "1.5"; buildConfigField "boolean","TV","true"; resValue "string","app_name","CineLivre TV 1.5" }
     }
     packaging {
         resources.excludes.removeAll { it == "META-INF/LICENSE" || it == "META-INF/LICENSE.txt" }

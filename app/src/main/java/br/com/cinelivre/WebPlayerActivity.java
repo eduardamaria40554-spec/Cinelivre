@@ -141,11 +141,12 @@ public final class WebPlayerActivity extends Activity {
         info.setTextSize(13);info.setPadding(dp(14),dp(11),dp(14),dp(11));info.setVisibility(View.GONE);box.addView(info,new LinearLayout.LayoutParams(-1,-2));
         content=new FrameLayout(this);box.addView(content,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(root);
-        try {web=new WebView(this);}catch(RuntimeException e){
-            new AlertDialog.Builder(this).setMessage("O Android não conseguiu iniciar o WebView. Atualize o Android System WebView e reabra o aplicativo.").setOnDismissListener(d->finish()).setPositiveButton("OK",null).show();return;
+        try {web=new WebView(this);}catch(RuntimeException|LinkageError e){
+            new AlertDialog.Builder(this).setMessage("TV-02 • O Android não conseguiu iniciar o WebView. Atualize o Android System WebView e reabra o aplicativo.").setOnDismissListener(d->finish()).setPositiveButton("OK",null).show();return;
         }
         content.addView(web,new FrameLayout.LayoutParams(-1,-1));
         web.setBackgroundColor(Color.BLACK);
+        try{
         WebSettings s=web.getSettings();
         s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);
@@ -158,8 +159,12 @@ public final class WebPlayerActivity extends Activity {
         try{
             if(androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT))
                 androidx.webkit.WebViewCompat.addDocumentStartJavaScript(web,episodes,java.util.Collections.singleton("*"));
-        }catch(RuntimeException ignored){}
+        }catch(RuntimeException|LinkageError ignored){}
         load(start);
+        }catch(RuntimeException|LinkageError err){
+            android.util.Log.e("CineLivre","WebView",err);
+            new AlertDialog.Builder(this).setMessage("TV-03 • Falha no player. Verifique o Android System WebView da TV.").setPositiveButton("Voltar",null).setOnDismissListener(d->finish()).show();
+        }
     }
     private void notifyUser(String m){Toast.makeText(this,m,Toast.LENGTH_SHORT).show();}
     private void load(String url){
