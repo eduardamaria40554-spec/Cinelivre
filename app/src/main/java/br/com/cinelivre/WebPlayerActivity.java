@@ -348,6 +348,7 @@ public final class WebPlayerActivity extends Activity {
     void cursor(){
         if(web==null)return;
         if(pointer!=null){content.removeView(pointer);pointer=null;web.requestFocus();return;}
+        web.requestFocus();
         pointer=new View(this);
         android.graphics.drawable.GradientDrawable dot=new android.graphics.drawable.GradientDrawable();
         dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
@@ -373,9 +374,22 @@ public final class WebPlayerActivity extends Activity {
         if(web==null||pointer==null)return;
         int[] at=new int[2];content.getLocationInWindow(at);
         float x=at[0]+cx,y=at[1]+cy;
-        long now=SystemClock.uptimeMillis();
-        tapAt(now,MotionEvent.ACTION_DOWN,x,y);
-        handler.postDelayed(()->{if(web!=null)tapAt(now,MotionEvent.ACTION_UP,x,y);},85);
+        if(web.getWidth()<1||web.getHeight()<1)return;
+        float nx=0.5f+(cx/web.getWidth()-0.5f)/web.getScaleX();
+        float ny=0.5f+(cy/web.getHeight()-0.5f)/web.getScaleY();
+        String url=active;
+        // Only toggle a bare video under the pointer. Real player controls receive the Android touch.
+        String script="(function(){try{let w=window,x="+nx+"*innerWidth,y="+ny+"*innerHeight;"+
+                "for(let i=0;i<5;i++){let n=w.document.elementFromPoint(x,y);if(!n)return false;"+
+                "let r=n.getBoundingClientRect();if(n.tagName==='IFRAME'){x-=r.left+n.clientLeft;y-=r.top+n.clientTop;w=n.contentWindow;continue;}"+
+                "if(n.tagName!=='VIDEO'||r.width<100||r.height<50||(n.controls&&y>r.bottom-60))return false;"+
+                "if(n.paused){n.play().catch(()=>{});}else{n.pause();}return true;}}catch(e){}return false;})()";
+        web.evaluateJavascript(script,handled->{
+            if(web==null||"true".equals(handled)||!url.equals(active))return;
+            long now=SystemClock.uptimeMillis();
+            tapAt(now,MotionEvent.ACTION_DOWN,x,y);
+            handler.postDelayed(()->{if(web!=null)tapAt(now,MotionEvent.ACTION_UP,x,y);},95);
+        });
     }
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         int k=e.getKeyCode();

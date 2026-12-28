@@ -132,7 +132,8 @@ public final class SmokeRunner extends Instrumentation {
                 runOnMainSync(screen::cursor);waitForIdleSync();
                 SystemClock.sleep(400);sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);SystemClock.sleep(180);
                 sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
-                SystemClock.sleep(600);waitForIdleSync();
+                waitForIdleSync();
+                if(!eventually(web,"!("+probe+").paused",7))throw new Exception("Cursor OK failed");
                 runOnMainSync(screen::cursor);
             }else tap(web);
             if(!eventually(web,"("+probe+")?.currentTime>0.1 && !("+probe+").paused",8))
