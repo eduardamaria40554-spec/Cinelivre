@@ -55,7 +55,7 @@ jobs:
         run: bash ci/device.sh
 
   tv-launch:
-    if: contains(github.event.head_commit.message, '[tv-only]')
+    if: contains(github.event.head_commit.message, '[android-test]')
     runs-on: ubuntu-latest
     timeout-minutes: 14
     env:

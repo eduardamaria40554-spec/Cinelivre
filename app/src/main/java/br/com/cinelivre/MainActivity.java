@@ -527,7 +527,7 @@ public class MainActivity extends Activity {
             if(w==2)importDialog();
             if(w==3)addDialog();
             if(w==4)local(LIBRARY);
-            if(w==5)new AlertDialog.Builder(this).setTitle(BuildConfig.TV?"CineLivre TV 1.5":"CineLivre 1.4").setMessage(
+            if(w==5)new AlertDialog.Builder(this).setTitle(BuildConfig.TV?"CineLivre TV 1.5":"CineLivre 1.5").setMessage(
                 "As capas e os títulos são lidos do GoFilmes e do Animes Online. A reprodução web usa o player do site e depende dos servidores externos. Use apenas fontes que você tenha autorização para acessar.\n\nOs favoritos e o histórico ficam neste aparelho. Os exemplos de Minha lista são obras da Blender Foundation. Créditos em Detalhes.\n\nstudio.blender.org/films/\ncreativecommons.org/licenses/by/3.0/\n\nAnálise de HTML com jsoup, licença MIT.").setPositiveButton("OK",null).show();
         }).show();
     }

@@ -160,6 +160,7 @@ public final class WebPlayerActivity extends Activity {
             if(androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT))
                 androidx.webkit.WebViewCompat.addDocumentStartJavaScript(web,episodes,java.util.Collections.singleton("*"));
         }catch(RuntimeException|LinkageError ignored){}
+        filterOn=getSharedPreferences("library",MODE_PRIVATE).getBoolean("adFilter",true);
         load(start);
         }catch(RuntimeException|LinkageError err){
             android.util.Log.e("CineLivre","WebView",err);
@@ -176,12 +177,18 @@ public final class WebPlayerActivity extends Activity {
     private void options(){
         if(web==null)return;
         new AlertDialog.Builder(this).setTitle(SiteCatalog.brand(active)).setItems(new String[]{
-            wide?"Sair da tela cheia":"Tela cheia","Recarregar","Abrir página inicial","Voltar ao catálogo"
+            wide?"Sair da tela cheia":"Tela cheia","Recarregar","Abrir página inicial","Voltar ao catálogo",
+            (filterOn?"Desativar":"Ativar")+" bloqueio de anúncios • "+blocked.get()+" bloqueios"
         },(d,i)->{
             if(i==0){wide=!wide;fullscreen();}
             if(i==1)load(active);
             if(i==2)load(SiteCatalog.anime(active)?SiteCatalog.ANIME:SiteCatalog.HOME);
             if(i==3)finish();
+            if(i==4){
+                filterOn=!filterOn;
+                getSharedPreferences("library",MODE_PRIVATE).edit().putBoolean("adFilter",filterOn).apply();
+                notifyUser("Filtro "+(filterOn?"ativado":"desativado")+". Recarregue para aplicar à página inteira.");
+            }
         }).show();
     }
     private void fullscreen(){
@@ -262,7 +269,20 @@ public final class WebPlayerActivity extends Activity {
         info.setText(msg+"\nToque para tentar novamente.");info.setVisibility(View.VISIBLE);
         if(wide){wide=false;fullscreen();}
     }
+    volatile boolean filterOn=true;
+    final java.util.concurrent.atomic.AtomicInteger blocked=new java.util.concurrent.atomic.AtomicInteger();
     class Pages extends WebViewClient {
+        @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){
+            if(!filterOn||request.isForMainFrame())return null;
+            int rule=AdFilter.rule(request.getUrl().toString(),false);
+            if(rule==AdFilter.KEEP)return null;
+            boolean tag=rule==AdFilter.EMPTY_VAST;
+            blocked.incrementAndGet();
+            byte[] body=tag?"<VAST version=\"3.0\"></VAST>".getBytes(StandardCharsets.UTF_8):new byte[0];
+            java.util.HashMap<String,String> headers=new java.util.HashMap<>();
+            headers.put("Cache-Control","no-store");headers.put("Access-Control-Allow-Origin","*");
+            return new WebResourceResponse(tag?"application/xml":"text/plain","UTF-8",tag?200:204,tag?"OK":"No Content",headers,new ByteArrayInputStream(body));
+        }
         @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
             String u=r.getUrl().toString();
             if(r.isForMainFrame())return !SiteCatalog.owns(u);
@@ -284,6 +304,7 @@ public final class WebPlayerActivity extends Activity {
         @Override public void onPageFinished(WebView v,String url){
             if(web==null||failed||!SiteCatalog.owns(v.getUrl()))return;
             progress.setVisibility(View.GONE);
+            if(filterOn)v.evaluateJavascript("(function(){if(document.getElementById('cl-clean'))return;let s=document.createElement('style');s.id='cl-clean';s.textContent='ins.adsbygoogle,iframe[id^=google_ads_iframe],.ad-banner,.ad-overlay,.ads-overlay,[data-ad-slot]{display:none!important;pointer-events:none!important}';document.head.appendChild(s);})()",null);
             active=v.getUrl();
             if(SiteCatalog.series(active)){
                 v.evaluateJavascript(episodes,null);

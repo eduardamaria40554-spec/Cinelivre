@@ -100,8 +100,9 @@ public final class SmokeRunner extends Instrumentation {
             }
             runOnMainSync(()->web.stopLoading());
             SystemClock.sleep(450);
+            int before=screen.blocked.get();
             String fixture="<html><head><meta name='viewport' content='width=device-width, initial-scale=1'></head><body>"+
-                "<div class='bd' style='margin:24px;padding:16px;transform:translate(8px,16px);max-width:75%;overflow:hidden'><p>Amostra local</p><iframe allowfullscreen style='width:100%;height:400px' "+
+                "<img src='https://ads.example.test/banner.png'><script>fetch('https://player.example.test/vast.xml').then(r=>r.text()).then(x=>document.body.dataset.vast=x.includes('VAST')?'ok':'bad')</script><div class='bd' style='margin:24px;padding:16px;transform:translate(8px,16px);max-width:75%;overflow:hidden'><p>Amostra local</p><iframe allowfullscreen style='width:100%;height:400px' "+
                 "srcdoc=\"<body style='margin:0;background:black'><video muted loop playsinline style='width:100vw;height:100vh' onclick='this.play()' src='data:video/webm;base64,"+CLIP+"'></video></body>\"></iframe></div></body></html>";
             runOnMainSync(()->{
                 web.stopLoading();
@@ -120,6 +121,8 @@ public final class SmokeRunner extends Instrumentation {
             String fits="(function(){var r=document.querySelector('iframe').getBoundingClientRect();return Math.abs(r.x)<2&&Math.abs(r.y)<2&&Math.abs(r.width-innerWidth)<2&&Math.abs(r.height-innerHeight)<2;})()";
             if(!eventually(web,fits,4))throw new Exception("Frame does not fit "+evaluate(web,"[document.querySelector('iframe').getBoundingClientRect(),innerWidth,innerHeight]"));
             result.putString("frame","FIT_OK");
+            if(!eventually(web,"document.body.dataset.vast==='ok'",5)||screen.blocked.get()-before<2)throw new Exception("Ad filter failed");
+            result.putString("adFilter","BLOCK_OK");
             SystemClock.sleep(650);
             if(BuildConfig.TV){
                 runOnMainSync(screen::cursor);waitForIdleSync();
