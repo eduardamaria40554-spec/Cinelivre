@@ -53,7 +53,12 @@ if [[ "${TV_SYSTEM:-}" == 'true' ]]; then
     sleep 6
     adb shell dumpsys activity activities > "$RUNNER_TEMP/activities"
     grep -E '(ResumedActivity|topResumedActivity|mResumedActivity).*cinelivre' "$RUNNER_TEMP/activities"
-    adb shell uiautomator dump /sdcard/cine.xml || true
+    adb shell rm -f /sdcard/cine.xml
+    for i in 1 2 3; do
+      adb shell uiautomator dump /sdcard/cine.xml || true
+      if adb shell test -s /sdcard/cine.xml; then break; fi
+      sleep 2
+    done
     adb exec-out cat /sdcard/cine.xml > "$RUNNER_TEMP/ui.xml"
     grep -oE 'text="(CineLivre|Filmes|Séries|Animes|Salvos|TV-01[^"]*)"' "$RUNNER_TEMP/ui.xml"
     grep -q 'text="Filmes"' "$RUNNER_TEMP/ui.xml"
@@ -66,7 +71,7 @@ if [[ "${TV_SYSTEM:-}" == 'true' ]]; then
   adb shell cmd connectivity airplane-mode enable || true
   provider=$(adb shell dumpsys webviewupdate | sed -n 's/.*Current WebView package.*(\([^,]*\),.*/\1/p'|head -1|tr -d '\r')
   case "$provider" in
-    com.android.webview|com.google.android.webview|com.android.chrome) adb shell pm disable-user --user 0 "$provider" ;;
+    com.android.webview|com.google.android.webview|com.android.chrome) adb shell pm disable-user --user 0 "$provider" || true ;;
   esac
   adb shell dumpsys webviewupdate | head -12
   start_check LAUNCHER

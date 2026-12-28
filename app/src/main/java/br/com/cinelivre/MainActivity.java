@@ -268,7 +268,7 @@ public class MainActivity extends Activity {
         if(!year.isEmpty())set.add(year);
         ArrayList<String> years=new ArrayList<>(set);years.add(0,"Todos os anos");
         new AlertDialog.Builder(this).setTitle("Ano nos títulos carregados").setSingleChoiceItems(years.toArray(new String[0]),year.isEmpty()?0:years.indexOf(year),(dialog,i)->{
-            dialog.dismiss();year=i==0?"":years.get(i);paintTabs();render();grid.setSelection(0);
+            dialog.dismiss();year=i==0?"":years.get(i);paintTabs();render();firstCard();
         }).setNegativeButton("Cancelar",null).show();
     }
     void paintTabs(){
@@ -300,7 +300,7 @@ public class MainActivity extends Activity {
     void submitSearch(){
         String q=search.getText().toString().trim();
         if(!online){render();return;}
-        if(genre!=0){lastQuery=q;render();grid.setSelection(0);return;}
+        if(genre!=0){lastQuery=q;render();firstCard();return;}
         if(q.equals(lastQuery)&&!current.isEmpty())return;
         lastQuery=q;
         filter=q.isEmpty()?baseSection:"Busca";paintTabs();
@@ -314,7 +314,7 @@ public class MainActivity extends Activity {
     void local(String name){
         ticket++;busy=false;online=false;filter=name;moreUrl="";setQuery("");paintTabs();
         loading.setVisibility(View.INVISIBLE);search.setHint("Buscar em "+name.toLowerCase(Locale.ROOT));
-        refreshLocal();grid.setSelection(0);
+        refreshLocal();firstCard();
     }
     void refreshLocal(){
         current.clear();
@@ -329,7 +329,7 @@ public class MainActivity extends Activity {
     void combined(String url,int id){
         pageUrl=retryUrl=url;moreUrl="";busy=true;loading.setVisibility(View.VISIBLE);current.clear();
         if(url.equals(SiteCatalog.HOME))current.addAll(readItems("front"));
-        grid.setSelection(0);render();
+        render();firstCard();
         final JSONArray[] pages=new JSONArray[2];final int[] done={0};
         final String[] issues={"",""};
         for(int n=0;n<2;n++){
@@ -381,9 +381,8 @@ public class MainActivity extends Activity {
                 current.clear();
                 if(url.equals(SiteCatalog.HOME))current.addAll(readItems("front"));
             }
-            grid.setSelection(0);
         }
-        busy=true;retryUrl=url;loading.setVisibility(View.VISIBLE);notice.setVisibility(View.GONE);render();
+        busy=true;retryUrl=url;loading.setVisibility(View.VISIBLE);notice.setVisibility(View.GONE);render();if(!append)firstCard();
         net.execute(()->{
             try{
                 SourceImporter.Result result=SourceImporter.fetch(url,"");
@@ -411,7 +410,10 @@ public class MainActivity extends Activity {
         current.clear();current.addAll(unique.values());
         moreUrl=result.next.equals(result.page)?"":result.next;
         if(!append&&result.page.equals(SiteCatalog.HOME)&&!current.isEmpty())writeItems("front",current);
-        render();if(!append)grid.setSelection(0);else grid.setSelectionFromTop(first,y);
+        render();if(!append)firstCard();else if(first>=0&&first<visible.size())grid.setSelectionFromTop(first,y);
+    }
+    void firstCard(){
+        if(grid!=null&&!visible.isEmpty()&&grid.getCount()>0)grid.setSelection(0);
     }
     void render(){
         visible.clear();String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
@@ -469,10 +471,12 @@ public class MainActivity extends Activity {
     }
     final class Cards extends BaseAdapter {
         @Override public int getCount(){return visible.size();}
-        @Override public Item getItem(int index){return visible.get(index);}
-        @Override public long getItemId(int i){return getItem(i).url.hashCode();}
+        @Override public Item getItem(int index){return index>=0&&index<visible.size()?visible.get(index):null;}
+        @Override public long getItemId(int i){Item m=getItem(i);return m==null?AdapterView.INVALID_ROW_ID:m.url.hashCode();}
         @Override public View getView(int pos,View reused,ViewGroup parent){
-            Card card=reused instanceof Card?(Card)reused:new Card();card.show(getItem(pos));return card;
+            Card card=reused instanceof Card?(Card)reused:new Card();Item item=getItem(pos);
+            if(item==null){card.setVisibility(View.INVISIBLE);return card;}
+            card.setVisibility(View.VISIBLE);card.show(item);return card;
         }
     }
     void localOptions(Item m){

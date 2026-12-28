@@ -84,6 +84,10 @@ public final class SmokeRunner extends Instrumentation {
                     if(home.grid.getCount()!=1||!((MainActivity.Item)home.grid.getItemAtPosition(0)).title.equals("Dois"))throw new Exception("TV filter");
                     home.year="2024";home.render();
                     if(home.grid.getCount()!=0)throw new Exception("Year filter");
+                    home.firstCard();
+                    if(home.grid.getAdapter().getItemId(0)!=AdapterView.INVALID_ROW_ID)throw new Exception("Empty grid selection");
+                    if(home.recovery)throw new Exception("TV startup exception");
+                    result.putString("empty","EMPTY_OK");
                 }catch(Throwable e){failure.set(e);}
             });
             if(failure.get()!=null)throw failure.get();
