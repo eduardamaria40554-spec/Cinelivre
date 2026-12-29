@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: ${{ fromJSON(contains(github.event.head_commit.message, '[tv-only]') && '["tv"]' || '["mobile","tv"]') }}
+        device: [universal]
     env:
       DEVICE: ${{ matrix.device }}
     runs-on: ubuntu-latest
@@ -60,7 +60,7 @@ jobs:
     timeout-minutes: 14
     env:
       TV_SYSTEM: 'true'
-      DEVICE: tv
+      DEVICE: universal
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -72,7 +72,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for attempt in {1..45}; do
-            if gh run download "$GITHUB_RUN_ID" -n CineLivre-tv; then break; fi
+            if gh run download "$GITHUB_RUN_ID" -n CineLivre-universal; then break; fi
             sleep 5
           done
           test -s app-debug.apk

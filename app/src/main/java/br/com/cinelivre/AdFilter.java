@@ -22,9 +22,9 @@ final class AdFilter {
         "smartadserver.com","openx.net","adsrvr.org","ads-twitter.com","ads.yahoo.com",
         "adserver.com","adsterra-cdn.com","bidvertiser.com","adkernel.com","bidswitch.net",
         "juicyads.com","a-ads.com","popunder.net","adpushup.com","clickadu.com","ad-maven.com",
-        "ad-maven.net","adtech.de","adsafeprotected.com"
+        "ad-maven.net","srv224.com","1xbet.com","1xbet.bet","1xbet.com.br","imasdk.googleapis.com","adtech.de","adsafeprotected.com"
     ));
-    private static final Pattern TAG=Pattern.compile("/(?:vast|vmap|vasttag|adtag|preroll|pre-roll|midroll|postroll)(?:[./_-]|$)");
+    private static final Pattern TAG=Pattern.compile("/(?:vast|vmap|vasttag|vastads|ads-vast|vastxml|vpaid|adtag|preroll|pre-roll|midroll|postroll)(?:[./_-]|$)");
     private static final Pattern PATH=Pattern.compile("/(?:ads|advertising|anuncios|publicidade|banners/ads|video-ads|adserver|popunder|popupads|adsbygoogle|popads)(?:/|[.](?:js|xml|php|json|html|mp4)$|$)");
     static int rule(String url,boolean main){
         if(main||url==null||url.length()>16000)return KEEP;
@@ -33,6 +33,7 @@ final class AdFilter {
             if(!"https".equalsIgnoreCase(u.getScheme())&&!"http".equalsIgnoreCase(u.getScheme()))return KEEP;
             String host=u.getHost().toLowerCase(Locale.ROOT).replaceFirst("[.]$","");
             String path=u.getPath().toLowerCase(Locale.ROOT);
+            if(u.getQuery()!=null&&u.getQuery().toLowerCase(Locale.ROOT).matches(".*(?:^|&)(?:format|output|type)=(?:xml_)?(?:vast[0-9]*|vmap|preroll)(?:&.*)?"))return EMPTY_VAST;
             if(TAG.matcher(path).find()&&!path.endsWith(".js")){
                 if(path.endsWith(".mp4")||path.endsWith(".m3u8")||path.endsWith(".ts"))return BLOCK;
                 return EMPTY_VAST;

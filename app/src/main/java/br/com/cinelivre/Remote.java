@@ -9,6 +9,6 @@ final class Remote {
     }
     static void focus(View v){
         v.setFocusable(true);
-        if(BuildConfig.TV)v.setOnFocusChangeListener((item,on)->item.setForeground(on?ring(item.getContext()):null));
+        if(Device.isTv(v.getContext()))v.setOnFocusChangeListener((item,on)->item.setForeground(on?ring(item.getContext()):null));
     }
 }

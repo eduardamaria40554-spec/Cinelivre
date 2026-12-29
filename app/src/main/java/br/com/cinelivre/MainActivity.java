@@ -38,8 +38,10 @@ public class MainActivity extends Activity {
     boolean recovery;
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
+        tv=Device.isTv(this);posters=new Posters(tv);
+        if(tv)setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
         prefs=getSharedPreferences("library",MODE_PRIVATE);
-        if(!BuildConfig.TV){load();home();openCatalog(SiteCatalog.HOME,"Início");handler.postDelayed(checkpoint,3000);return;}
+        if(!tv){load();home();openCatalog(SiteCatalog.HOME,"Início");handler.postDelayed(checkpoint,3000);return;}
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         LinearLayout splash=vertical();splash.setBackgroundColor(BG);splash.setGravity(Gravity.CENTER);
         splash.addView(text("CineLivre TV",32,FG,true));gap(splash,12);splash.addView(text("Abrindo catálogo…",17,RED,false));
@@ -62,7 +64,7 @@ public class MainActivity extends Activity {
         android.util.Log.e("CineLivre","TV startup",failure);
         recovery=true;ticket++;
         LinearLayout box=vertical();box.setGravity(Gravity.CENTER);box.setBackgroundColor(BG);
-        box.addView(text("CineLivre TV 1.5",26,FG,true));gap(box,10);
+        box.addView(text("CineLivre TV 1.6",26,FG,true));gap(box,10);
         box.addView(text("O catálogo não iniciou. Você pode abrir uma fonte diretamente.",16,FG,false));
         box.addView(text("TV-01 • "+failure.getClass().getSimpleName()+" • Android "+Build.VERSION.RELEASE,15,MUTED,false));
         gap(box,14);
@@ -92,7 +94,8 @@ public class MainActivity extends Activity {
     private final ArrayList<Item> current=new ArrayList<>(), visible=new ArrayList<>();
     private final LinkedHashMap<String,TextView> tabs=new LinkedHashMap<>();
     private final ExecutorService net=Executors.newFixedThreadPool(2);
-    private final Posters posters=new Posters();
+    private Posters posters;
+    boolean tv;
     private final Cards adapter=new Cards();
     GridView grid;
     TextView message,more,tryAgain,source,openSite,section;
@@ -167,10 +170,10 @@ public class MainActivity extends Activity {
     }
     void home(){
         root=vertical();root.setBackgroundColor(BG);root.setFitsSystemWindows(true);
-        LinearLayout panel=vertical();panel.setPadding(dp(BuildConfig.TV?35:15),dp(BuildConfig.TV?15:5),dp(BuildConfig.TV?35:15),BuildConfig.TV?dp(15):0);
+        LinearLayout panel=vertical();panel.setPadding(dp(tv?35:15),dp(tv?15:5),dp(tv?35:15),tv?dp(15):0);
         root.addView(panel,new LinearLayout.LayoutParams(-1,-1));setContentView(root);
         LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.brand);
+        ImageView logo=new ImageView(this);logo.setContentDescription(tv?"CineLivre TV":"CineLivre Celular");logo.setImageResource(R.drawable.brand);
         top.addView(logo,new LinearLayout.LayoutParams(dp(37),dp(37)));
         TextView name=text("CineLivre",23,FG,true);name.setLetterSpacing(-.04f);name.setPadding(dp(7),0,0,0);
         top.addView(name,new LinearLayout.LayoutParams(0,-2,1));
@@ -198,7 +201,7 @@ public class MainActivity extends Activity {
         });
         LinearLayout row=new LinearLayout(this);
         for(String tab:new String[]{"Início","Filmes","Séries","Animes","Salvos"}){
-            TextView t=action(tab,FG,()->select(tab));t.setPadding(0,0,0,0);t.setSingleLine();t.setTextSize(BuildConfig.TV?16:13);tabs.put(tab,t);
+            TextView t=action(tab,FG,()->select(tab));t.setPadding(0,0,0,0);t.setSingleLine();t.setTextSize(tv?16:13);tabs.put(tab,t);
             LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-1,1);params.setMarginEnd(dp(4));row.addView(t,params);
         }
         filterGroup=vertical();panel.addView(filterGroup,new LinearLayout.LayoutParams(-1,-2));filterGroup.addView(row);
@@ -226,7 +229,7 @@ public class MainActivity extends Activity {
         controls.addView(tryAgain);controls.addView(openSite);notice.addView(controls);
         notice.setVisibility(View.GONE);panel.addView(notice);
         grid=new GridView(this);grid.setNumColumns(GridView.AUTO_FIT);
-        grid.setColumnWidth(dp(BuildConfig.TV?158:142));grid.setHorizontalSpacing(dp(12));grid.setVerticalSpacing(dp(16));
+        grid.setColumnWidth(dp(tv?158:142));grid.setHorizontalSpacing(dp(12));grid.setVerticalSpacing(dp(16));
         grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);grid.setVerticalScrollBarEnabled(false);
         grid.setClipToPadding(false);grid.setPadding(0,dp(6),0,dp(12));grid.setAdapter(adapter);
         grid.setOnScrollListener(new AbsListView.OnScrollListener(){
@@ -236,7 +239,7 @@ public class MainActivity extends Activity {
         panel.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
         more=action("Carregar mais",RED,()->{if(!busy&&!moreUrl.isEmpty())loadPage(moreUrl,true);});
         more.setVisibility(View.GONE);panel.addView(more,new LinearLayout.LayoutParams(-1,dp(44)));
-        panel.setFocusableInTouchMode(true);if(BuildConfig.TV){panel.setFocusable(false);search.setFocusableInTouchMode(false);tabs.get("Início").setFocusableInTouchMode(true);tabs.get("Início").requestFocus();
+        panel.setFocusableInTouchMode(true);if(tv){panel.setFocusable(false);search.setFocusableInTouchMode(false);tabs.get("Início").setFocusableInTouchMode(true);tabs.get("Início").requestFocus();
             grid.setSelector(Remote.ring(this));grid.setDrawSelectorOnTop(true);
             grid.setOnItemClickListener((a,v,i,k)->v.performClick());
             grid.setOnItemLongClickListener((a,v,i,k)->v.performLongClick());
@@ -466,7 +469,7 @@ public class MainActivity extends Activity {
             options.setVisibility(web?View.GONE:View.VISIBLE);
             posters.bind(pic,m.poster);setOnClickListener(v->{hideKeyboard();remember(m);play(m,false);});
             setOnLongClickListener(v->{if(web)toggle(m);else localOptions(m);return true;});
-            setContentDescription("Assistir "+m.label());if(BuildConfig.TV){setFocusable(false);setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);setClickable(false);setLongClickable(false);}
+            setContentDescription("Assistir "+m.label());if(tv){setFocusable(false);setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);setClickable(false);setLongClickable(false);}
         }
     }
     final class Cards extends BaseAdapter {
@@ -531,7 +534,7 @@ public class MainActivity extends Activity {
             if(w==2)importDialog();
             if(w==3)addDialog();
             if(w==4)local(LIBRARY);
-            if(w==5)new AlertDialog.Builder(this).setTitle(BuildConfig.TV?"CineLivre TV 1.5":"CineLivre 1.5").setMessage(
+            if(w==5)new AlertDialog.Builder(this).setTitle(tv?"CineLivre TV 1.6":"CineLivre 1.6").setMessage(
                 "As capas e os títulos são lidos do GoFilmes e do Animes Online. A reprodução web usa o player do site e depende dos servidores externos. Use apenas fontes que você tenha autorização para acessar.\n\nOs favoritos e o histórico ficam neste aparelho. Os exemplos de Minha lista são obras da Blender Foundation. Créditos em Detalhes.\n\nstudio.blender.org/films/\ncreativecommons.org/licenses/by/3.0/\n\nAnálise de HTML com jsoup, licença MIT.").setPositiveButton("OK",null).show();
         }).show();
     }
@@ -568,11 +571,11 @@ public class MainActivity extends Activity {
             }catch(Exception e){runOnUiThread(()->{importing=false;if(isFinishing()||isDestroyed())return;progress.dismiss();String message=e.getMessage();new AlertDialog.Builder(this).setTitle("Não foi possível importar").setMessage(message==null?"Falha inesperada. Verifique a conexão e o endereço.":message).setPositiveButton("OK",null).setNeutralButton("Tentar outro link",(d,w)->importDialog()).show();});}
         },"CineLivre-Import").start();
     }
-    void play(Item m,boolean restart){if(SiteCatalog.detail(m.url)){openWeb(m.url,m.label());return;}if(video!=null)leavePlayer();playing=m;ready=false;completed=false;resumeAt=restart?0:position(m);prefs.edit().putBoolean("seen:"+key(m),true).apply();LinearLayout screen=vertical();screen.setBackgroundColor(Color.BLACK);screen.setFitsSystemWindows(true);LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.addView(button("‹ Voltar",this::leavePlayer));TextView title=text(m.label(),16,FG,true);bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));if(next(m)!=null)bar.addView(button("Próximo",()->play(next(m),true)));bar.addView(button("⛶",()->setRequestedOrientation(getResources().getConfiguration().orientation==2?ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)));screen.addView(bar);FrameLayout frame=new FrameLayout(this);video=new VideoView(this);FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER);frame.addView(video,params);ProgressBar spin=new ProgressBar(this);frame.addView(spin,new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.CENTER));screen.addView(frame,new LinearLayout.LayoutParams(-1,0,1));setContentView(screen);
+    void play(Item m,boolean restart){if(SiteCatalog.detail(m.url)){openWeb(m.url,m.label());return;}if(video!=null)leavePlayer();playing=m;ready=false;completed=false;resumeAt=restart?0:position(m);prefs.edit().putBoolean("seen:"+key(m),true).apply();LinearLayout screen=vertical();screen.setBackgroundColor(Color.BLACK);screen.setFitsSystemWindows(true);LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.addView(button("‹ Voltar",this::leavePlayer));TextView title=text(m.label(),16,FG,true);bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));if(next(m)!=null)bar.addView(button("Próximo",()->play(next(m),true)));if(!tv)bar.addView(button("⛶",()->setRequestedOrientation(getResources().getConfiguration().orientation==2?ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)));screen.addView(bar);FrameLayout frame=new FrameLayout(this);video=new VideoView(this);FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER);frame.addView(video,params);ProgressBar spin=new ProgressBar(this);frame.addView(spin,new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.CENTER));screen.addView(frame,new LinearLayout.LayoutParams(-1,0,1));setContentView(screen);
         MediaController mc=new MediaController(this);mc.setAnchorView(frame);video.setMediaController(mc);video.setOnPreparedListener(mp->{ready=true;spin.setVisibility(View.GONE);if(resumeAt>0&&resumeAt<video.getDuration())video.seekTo(resumeAt);video.start();mc.show(3000);});video.setOnErrorListener((mp,a,b)->{ready=false;spin.setVisibility(View.GONE);toast("Não foi possível reproduzir. Verifique a URL, conexão e formato. Código "+a+"/"+b);return true;});video.setOnCompletionListener(mp->{completed=true;prefs.edit().putInt("pos:"+key(m),0).apply();Item next=next(m);if(next!=null&&prefs.getBoolean("auto",true)){play(next,true);return;}if(next!=null)new AlertDialog.Builder(this).setTitle("Próximo episódio").setMessage(next.label()).setNegativeButton("Agora não",null).setPositiveButton("Assistir",(d,w)->play(next,false)).show();});video.setVideoURI(Uri.parse(m.url));}
     Item next(Item m){if(!m.kind.equals("Série")||m.series.trim().isEmpty())return null;Item best=null;for(Item i:items)if(i.kind.equals("Série")&&i.series.equals(m.series)&&(i.season>m.season||(i.season==m.season&&i.episode>m.episode))&&(best==null||i.season<best.season||(i.season==best.season&&i.episode<best.episode)))best=i;return best;}
     void savePosition(){if(video!=null&&playing!=null&&ready&&!completed){int p=video.getCurrentPosition();if(p>=0)prefs.edit().putInt("pos:"+key(playing),p).apply();}}
-    void leavePlayer(){savePosition();if(video!=null)video.stopPlayback();video=null;playing=null;ready=false;setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);setContentView(root);render();}
+    void leavePlayer(){savePosition();if(video!=null)video.stopPlayback();video=null;playing=null;ready=false;if(!tv)setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);setContentView(root);render();}
     @Override protected void onPause(){savePosition();if(video!=null&&video.isPlaying())video.pause();super.onPause();}
     @Override protected void onDestroy(){
         ticket++;handler.removeCallbacksAndMessages(null);posters.close();net.shutdownNow();savePosition();

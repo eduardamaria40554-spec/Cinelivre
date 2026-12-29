@@ -41,7 +41,7 @@ adb install -r app-debug.apk
 if [[ "${TV_SYSTEM:-}" == 'true' ]]; then
   adb shell getprop ro.build.version.release
   adb shell pm list features | grep -Ei 'leanback|television'
-  pkg=br.com.cinelivre.tv15
+  pkg=br.com.cinelivre.universal16
   trap 'adb logcat -d -s AndroidRuntime:E CineLivre:E | tail -70; adb emu kill || true' EXIT
   adb shell input keyevent KEYCODE_WAKEUP
   adb shell wm dismiss-keyguard || true
@@ -63,6 +63,7 @@ if [[ "${TV_SYSTEM:-}" == 'true' ]]; then
     grep -oE 'text="(CineLivre|Filmes|Séries|Animes|Salvos|TV-01[^"]*)"' "$RUNNER_TEMP/ui.xml"
     grep -q 'text="Filmes"' "$RUNNER_TEMP/ui.xml"
     grep -q 'text="Animes"' "$RUNNER_TEMP/ui.xml"
+    grep -q "CineLivre TV" "$RUNNER_TEMP/ui.xml"
     echo "LAUNCH_OK $1"
   }
   start_check LEANBACK_LAUNCHER

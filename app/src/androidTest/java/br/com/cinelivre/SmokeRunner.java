@@ -128,20 +128,28 @@ public final class SmokeRunner extends Instrumentation {
             if(!eventually(web,"document.body.dataset.vast==='ok'",5)||screen.blocked.get()-before<2)throw new Exception("Ad filter failed");
             result.putString("adFilter","BLOCK_OK");
             SystemClock.sleep(650);
-            if(BuildConfig.TV){
+            if(home.tv){
                 runOnMainSync(screen::cursor);waitForIdleSync();
                 SystemClock.sleep(400);sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);SystemClock.sleep(180);
                 sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
                 waitForIdleSync();
                 if(!eventually(web,"!("+probe+").paused",7))throw new Exception("Cursor OK failed");
                 runOnMainSync(screen::cursor);
-            }else tap(web);
+            }
             if(!eventually(web,"("+probe+")?.currentTime>0.1 && !("+probe+").paused",8))
                 throw new Exception("No progress on fixture "+evaluate(web,"[("+probe+").readyState,("+probe+").error?.code,("+probe+").paused]"));
             result.putString("media","PLAYBACK_OK");
-            runOnMainSync(()->screen.setRequestedOrientation(0));
+            if(screen.getRequestedOrientation()!=(home.tv?0:6))throw new Exception("Auto orientation");
             if(!eventually(web,"innerWidth>innerHeight && "+fits,10))throw new Exception("Landscape fit failed");
             result.putString("landscape","FIT_OK");
+            result.putBoolean("television",home.tv);
+            evaluate(web,"document.body.insertAdjacentHTML('beforeend',\"<div class='choose-player'><button>720p</button><button>1080p</button></div>\");document.querySelectorAll('.choose-player button').forEach(b=>b.onclick=()=>document.title=b.textContent);window.__cl14.command('select',-1)");
+            if(!eventually(web,"window.__cl14.menu[1].length===2",5))throw new Exception("Server options missing");
+            evaluate(web,"window.__cl14.command('select',-1)");
+            if(!eventually(web,"document.title==='1080p'",3))throw new Exception("Auto rank");
+            evaluate(web,"window.__cl14.command('select',0)");
+            if(!eventually(web,"document.title==='720p'",3))throw new Exception("Override");
+            result.putString("servers","AUTO_MANUAL_OK");
             String first=SiteCatalog.ANIME+"episodio/demo-episodio-1/";
             String second=SiteCatalog.ANIME+"episodio/demo-episodio-2/";
             String third=SiteCatalog.ANIME+"episodio/demo-episodio-3/";
@@ -161,7 +169,7 @@ public final class SmokeRunner extends Instrumentation {
             });
             if(!eventually(web,"location.href==='"+first+"'&&!!("+probe+")&&!!window.__cl14",12))throw new Exception("No episode 1");
             SystemClock.sleep(900);
-            if(BuildConfig.TV){
+            if(home.tv){
                 runOnMainSync(()->web.requestFocus());waitForIdleSync();
                 sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP);waitForIdleSync();
                 AtomicBoolean focused=new AtomicBoolean();

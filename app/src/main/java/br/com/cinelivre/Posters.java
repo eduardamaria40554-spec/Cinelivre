@@ -9,10 +9,14 @@ import java.net.*;
 import java.util.concurrent.*;
 
 final class Posters {
-    private final LruCache<String,Bitmap> cache=new LruCache<String,Bitmap>((BuildConfig.TV?5:12)*1024*1024){
+    private final LruCache<String,Bitmap> cache;
+    private final boolean tv;
+    private final ExecutorService pool;
+    Posters(boolean tv){this.tv=tv;cache=new LruCache<String,Bitmap>((tv?5:12)*1024*1024){
         @Override protected int sizeOf(String key,Bitmap image){return image.getByteCount();}
     };
-    private final ExecutorService pool=Executors.newFixedThreadPool(BuildConfig.TV?1:4);
+    pool=Executors.newFixedThreadPool(tv?1:4);
+    }
     private final Handler ui=new Handler(Looper.getMainLooper());
     private volatile boolean closed;
     void bind(ImageView target,String url){
@@ -43,7 +47,7 @@ final class Posters {
                 byte[] data=bytes.toByteArray();BitmapFactory.Options bounds=new BitmapFactory.Options();
                 bounds.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(data,0,data.length,bounds);
                 if(bounds.outWidth<=0||bounds.outHeight<=0||bounds.outHeight>9000||bounds.outWidth>9000)return null;
-                BitmapFactory.Options opts=new BitmapFactory.Options();opts.inSampleSize=1;if(BuildConfig.TV)opts.inPreferredConfig=Bitmap.Config.RGB_565;
+                BitmapFactory.Options opts=new BitmapFactory.Options();opts.inSampleSize=1;if(tv)opts.inPreferredConfig=Bitmap.Config.RGB_565;
                 while(bounds.outWidth/opts.inSampleSize>600||bounds.outHeight/opts.inSampleSize>900)opts.inSampleSize*=2;
                 return BitmapFactory.decodeByteArray(data,0,data.length,opts);
             }

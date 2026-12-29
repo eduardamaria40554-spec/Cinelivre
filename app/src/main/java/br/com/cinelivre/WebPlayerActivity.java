@@ -19,7 +19,44 @@ public final class WebPlayerActivity extends Activity {
     private static final int DARK=0xff101116, ACCENT=0xffff6177;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private FrameLayout root, content;
-    private LinearLayout bar;
+    private LinearLayout bar,overlay;
+    boolean tv;
+    TextView server,inlineNext;
+    private final Runnable conceal=()->{
+        if(overlay.hasFocus()&&web!=null)web.requestFocus();
+        overlay.setVisibility(View.GONE);
+    };
+    private void reveal(){
+        if(overlay==null||(!wide&&custom==null))return;
+        overlay.bringToFront();overlay.setVisibility(View.VISIBLE);
+        handler.removeCallbacks(conceal);handler.postDelayed(conceal,5200);
+    }
+    @Override public boolean dispatchTouchEvent(MotionEvent e){
+        boolean result=super.dispatchTouchEvent(e);
+        if(e.getActionMasked()==MotionEvent.ACTION_UP)reveal();
+        return result;
+    }
+    private void command(String action,int index){
+        if(web!=null)web.evaluateJavascript("window.__cl14&&window.__cl14.command('"+action+"',"+index+")",null);
+    }
+    private void servers(){
+        if(web==null)return;
+        web.evaluateJavascript("window.__cl14&&window.__cl14.menu",value->{
+            if(web==null||isFinishing())return;
+            try{
+                org.json.JSONArray data=new org.json.JSONArray(value),names=data.getJSONArray(1);
+                if(names.length()==0)throw new Exception();
+                String[] labels=new String[Math.min(20,names.length())+1];
+                labels[0]="Automático";
+                for(int i=1;i<labels.length;i++)labels[i]=names.getString(i-1);
+                new AlertDialog.Builder(this).setTitle("Mudar servidor").setSingleChoiceItems(labels,data.optInt(0,-1)+1,(dlg,i)->{
+                    dlg.dismiss();hideCustom();command("select",i-1);reveal();
+                }).setNegativeButton("Cancelar",null).show();
+            }catch(Exception e){
+                new AlertDialog.Builder(this).setMessage("O player ainda não informou outras opções. Confira a seleção na página ou tente novamente.").setPositiveButton("Página",(dlg,i)->{hideCustom();wide=false;fullscreen();if(focus)switchMode();}).setNegativeButton("Fechar",null).show();
+            }
+        });
+    }
     private TextView title,mode,info;
     private ProgressBar progress;
     WebView web;
@@ -34,6 +71,7 @@ public final class WebPlayerActivity extends Activity {
     private boolean auto(){return getSharedPreferences("library",MODE_PRIVATE).getBoolean("auto",true);}
     private void buttons(String u){
         nextButton.setVisibility(SiteCatalog.series(u)&&!SiteCatalog.show(u)?View.VISIBLE:View.GONE);
+        inlineNext.setVisibility(nextButton.getVisibility());
         mode.setText(SiteCatalog.show(u)?"Episódios":focus?"Página":"Coletar");
     }
     private void listEpisodes(){
@@ -103,7 +141,7 @@ public final class WebPlayerActivity extends Activity {
         b.setText(label);b.setTextSize(14);b.setTypeface(Typeface.DEFAULT_BOLD);b.setTextColor(ACCENT);
         b.setGravity(Gravity.CENTER);b.setPadding(dp(6),0,dp(6),0);b.setMinWidth(dp(46));
         b.setOnClickListener(v->onTap.run());b.setBackgroundResource(android.R.drawable.list_selector_background);
-        Remote.focus(b);if(BuildConfig.TV)b.setFocusableInTouchMode(true);return b;
+        Remote.focus(b);if(tv)b.setFocusableInTouchMode(true);return b;
     }
     private String read(String file)throws IOException{
         try(InputStream in=getAssets().open(file);ByteArrayOutputStream out=new ByteArrayOutputStream()){
@@ -113,7 +151,7 @@ public final class WebPlayerActivity extends Activity {
         }
     }
     @Override protected void onCreate(Bundle saved){
-        super.onCreate(saved);
+        super.onCreate(saved);tv=Device.isTv(this);
         start=getIntent().getStringExtra(URL);initialName=getIntent().getStringExtra(NAME);
         if(!SiteCatalog.owns(start)){finish();return;}
         try{focusScript=read("focus.js");collectScript=read("collect.js");episodes=read("episodes.js");}
@@ -129,9 +167,9 @@ public final class WebPlayerActivity extends Activity {
         title.setText(initialName);
         bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         nextButton=button("Próximo",this::skip);nextButton.setContentDescription("Próximo episódio");
-        bar.addView(nextButton,new LinearLayout.LayoutParams(-2,-1));
+        inlineNext=button("Próximo",this::skip);bar.addView(inlineNext,new LinearLayout.LayoutParams(-2,-1));
         TextView adjust=button("Ajuste",this::framingMenu);bar.addView(adjust,new LinearLayout.LayoutParams(-2,-1));
-        if(BuildConfig.TV)bar.addView(button("Cursor",this::cursor),new LinearLayout.LayoutParams(-2,-1));
+        if(tv)bar.addView(button("Cursor",this::cursor),new LinearLayout.LayoutParams(-2,-1));
         mode=button("Página",this::switchMode);bar.addView(mode,new LinearLayout.LayoutParams(-2,-1));
         TextView more=button("⋮",this::options);more.setTextSize(24);more.setContentDescription("Opções de reprodução");
         bar.addView(more,new LinearLayout.LayoutParams(-2,-1));box.addView(bar,new LinearLayout.LayoutParams(-1,dp(50)));
@@ -140,6 +178,15 @@ public final class WebPlayerActivity extends Activity {
         info=button("",()->{if(failed)load(active);else switchMode();});
         info.setTextSize(13);info.setPadding(dp(14),dp(11),dp(14),dp(11));info.setVisibility(View.GONE);box.addView(info,new LinearLayout.LayoutParams(-1,-2));
         content=new FrameLayout(this);box.addView(content,new LinearLayout.LayoutParams(-1,0,1));
+        overlay=new LinearLayout(this);overlay.setBackgroundColor(0xdb12141b);overlay.setVisibility(View.GONE);
+        server=button("Mudar servidor",this::servers);
+        overlay.addView(server,new LinearLayout.LayoutParams(-2,-1));
+        overlay.addView(nextButton,new LinearLayout.LayoutParams(-2,-1));
+        overlay.addView(button("+30 s",()->command("seek",0)),new LinearLayout.LayoutParams(-2,-1));
+        if(tv)overlay.addView(button("Cursor",()->{conceal.run();cursor();}),new LinearLayout.LayoutParams(-2,-1));
+        TextView opt=button("⋮",this::options);opt.setTextSize(25);opt.setContentDescription("Mais opções");overlay.addView(opt,new LinearLayout.LayoutParams(-2,-1));
+        FrameLayout.LayoutParams op=new FrameLayout.LayoutParams(-2,dp(48),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+        op.topMargin=dp(tv?22:8);root.addView(overlay,op);
         setContentView(root);
         try {web=new WebView(this);}catch(RuntimeException|LinkageError e){
             new AlertDialog.Builder(this).setMessage("TV-02 • O Android não conseguiu iniciar o WebView. Atualize o Android System WebView e reabra o aplicativo.").setOnDismissListener(d->finish()).setPositiveButton("OK",null).show();return;
@@ -172,15 +219,21 @@ public final class WebPlayerActivity extends Activity {
         if(!SiteCatalog.owns(url)||web==null)return;
         active=url;failed=false;userPage=false;focus=playable(url);buttons(url);fit();info.setVisibility(View.GONE);web.setVisibility(View.VISIBLE);
         title.setText(url.equals(start)?initialName:SiteCatalog.detail(url)?SiteCatalog.label(url):SiteCatalog.brand(url));
-        web.getSettings().setMediaPlaybackRequiresUserGesture(!starting&&!SiteCatalog.series(url));web.loadUrl(url);
+        web.getSettings().setMediaPlaybackRequiresUserGesture(!playable(url));wide=focus;fullscreen();web.loadUrl(url);
     }
     private void options(){
         if(web==null)return;
         new AlertDialog.Builder(this).setTitle(SiteCatalog.brand(active)).setItems(new String[]{
             wide?"Sair da tela cheia":"Tela cheia","Recarregar","Abrir página inicial","Voltar ao catálogo",
-            (filterOn?"Desativar":"Ativar")+" bloqueio de anúncios • "+blocked.get()+" bloqueios"
+            (filterOn?"Desativar":"Ativar")+" bloqueio de anúncios • "+blocked.get()+" bloqueios", "Enquadramento", SiteCatalog.series(active)?"Escolher episódio":"Mudar servidor"
         },(d,i)->{
-            if(i==0){wide=!wide;fullscreen();}
+            if(i==0){if(custom!=null){wide=false;hideCustom();}else{wide=!wide;fullscreen();}}
+            if(i==5)framingMenu();
+            if(i==6){
+                if(SiteCatalog.anime(active)&&SiteCatalog.series(active)){if(SiteCatalog.show(start))load(start);else if(SiteCatalog.show(active))listEpisodes();else notifyUser("Abra a série no catálogo para escolher um episódio.");}
+                else if(SiteCatalog.series(active)){hideCustom();command("list",0);conceal.run();}
+                else servers();
+            }
             if(i==1)load(active);
             if(i==2)load(SiteCatalog.anime(active)?SiteCatalog.ANIME:SiteCatalog.HOME);
             if(i==3)finish();
@@ -193,6 +246,9 @@ public final class WebPlayerActivity extends Activity {
     }
     private void fullscreen(){
         boolean full=wide||custom!=null;
+        int orientation=tv?0:full?6:-1;
+        if(getRequestedOrientation()!=orientation)setRequestedOrientation(orientation);
+        if(full){progress.setVisibility(View.GONE);reveal();}else{handler.removeCallbacks(conceal);conceal.run();}
         bar.setVisibility(full?View.GONE:View.VISIBLE);
         root.setFitsSystemWindows(!full);
         if(full)root.setPadding(0,0,0,0);
@@ -292,9 +348,9 @@ public final class WebPlayerActivity extends Activity {
         @Override public void onPageStarted(WebView v,String url,Bitmap icon){
             if(!SiteCatalog.owns(url)){v.stopLoading();return;}
             navigation++;active=url;failed=false;userPage=false;focus=playable(url);buttons(url);fit();
-            buttons(url);mode.setEnabled(true);info.setVisibility(View.GONE);
+            wide=focus;v.getSettings().setMediaPlaybackRequiresUserGesture(!focus);fullscreen();mode.setEnabled(true);info.setVisibility(View.GONE);
             title.setText(url.equals(start)?initialName:focus?SiteCatalog.label(url):SiteCatalog.brand(url));
-            progress.setVisibility(View.VISIBLE);progress.setProgress(0);
+            progress.setVisibility(wide?View.GONE:View.VISIBLE);progress.setProgress(0);
         }
         private void layoutPage(WebView v){
             if(web==null||failed||!playable(v.getUrl())||userPage)return;
@@ -306,11 +362,11 @@ public final class WebPlayerActivity extends Activity {
             progress.setVisibility(View.GONE);
             if(filterOn)v.evaluateJavascript("(function(){if(document.getElementById('cl-clean'))return;let s=document.createElement('style');s.id='cl-clean';s.textContent='ins.adsbygoogle,iframe[id^=google_ads_iframe],.ad-banner,.ad-overlay,.ads-overlay,[data-ad-slot]{display:none!important;pointer-events:none!important}';document.head.appendChild(s);})()",null);
             active=v.getUrl();
-            if(SiteCatalog.series(active)){
+            if(playable(active)){
                 v.evaluateJavascript(episodes,null);
-                if(starting&&playable(active)){starting=false;v.evaluateJavascript("window.__cl14&&window.__cl14.start()",null);}
+                starting=false;v.evaluateJavascript("window.__cl14&&window.__cl14.start("+filterOn+")",null);reveal();
             }
-            if(SiteCatalog.show(active)){focus=false;buttons(active);}
+            if(SiteCatalog.show(active)){focus=false;buttons(active);if(!userPage){userPage=true;listEpisodes();}}
             layoutPage(v);
         }
         @Override public void onReceivedError(WebView v,WebResourceRequest request,WebResourceError error){
@@ -320,7 +376,7 @@ public final class WebPlayerActivity extends Activity {
             if(request.isForMainFrame()&&web!=null){
                 if(response.getStatusCode()==403||response.getStatusCode()==503){
                     info.setText("O site retornou HTTP "+response.getStatusCode()+". Confira a página ou volte ao catálogo.");
-                    info.setVisibility(View.VISIBLE);focus=false;mode.setText(SiteCatalog.detail(active)?"Player":"Coletar");
+                    info.setVisibility(View.VISIBLE);focus=false;userPage=true;wide=false;fullscreen();mode.setText(SiteCatalog.detail(active)?"Player":"Coletar");
                 }else error("O site retornou HTTP "+response.getStatusCode()+".");
             }
         }
@@ -401,22 +457,34 @@ public final class WebPlayerActivity extends Activity {
             }
             return true;
         }
-        if(BuildConfig.TV&&custom==null&&pointer==null&&web!=null&&!wide&&bar.getVisibility()==View.VISIBLE){
+        if(tv&&web!=null&&(wide||custom!=null)&&pointer==null){
+            if(overlay.hasFocus()&&e.getAction()==KeyEvent.ACTION_DOWN)reveal();
+            if(k==KeyEvent.KEYCODE_DPAD_UP||k==KeyEvent.KEYCODE_MENU){
+                if(e.getAction()==KeyEvent.ACTION_DOWN){reveal();(nextButton.getVisibility()==View.VISIBLE?nextButton:server).requestFocus();}
+                return true;
+            }
+            if(k==KeyEvent.KEYCODE_DPAD_DOWN&&overlay.hasFocus()){conceal.run();return true;}
+            if((k==23||k==66||k==85)&&!overlay.hasFocus()&&custom==null){
+                if(e.getAction()==KeyEvent.ACTION_UP)command("toggle",0);
+                return true;
+            }
+        }
+        if(tv&&custom==null&&pointer==null&&web!=null&&!wide&&bar.getVisibility()==View.VISIBLE){
             if(k==KeyEvent.KEYCODE_DPAD_UP&&web.hasFocus()&&web.getScrollY()==0){
                 if(e.getAction()==KeyEvent.ACTION_DOWN&&e.getRepeatCount()==0)
-                    (nextButton.getVisibility()==View.VISIBLE?nextButton:mode).requestFocus();
+                    (inlineNext.getVisibility()==View.VISIBLE?inlineNext:mode).requestFocus();
                 return true;
             }
             if(k==KeyEvent.KEYCODE_DPAD_DOWN&&bar.hasFocus()){
                 if(e.getAction()==KeyEvent.ACTION_DOWN)web.requestFocus();
                 return true;
             }
-            if((k==KeyEvent.KEYCODE_DPAD_CENTER||k==KeyEvent.KEYCODE_ENTER)&&nextButton.hasFocus()){
-                if(e.getAction()==KeyEvent.ACTION_UP)nextButton.performClick();
+            if((k==KeyEvent.KEYCODE_DPAD_CENTER||k==KeyEvent.KEYCODE_ENTER)&&inlineNext.hasFocus()){
+                if(e.getAction()==KeyEvent.ACTION_UP)inlineNext.performClick();
                 return true;
             }
         }
-        if(BuildConfig.TV&&k==KeyEvent.KEYCODE_MEDIA_NEXT&&SiteCatalog.series(active)){
+        if(tv&&k==KeyEvent.KEYCODE_MEDIA_NEXT&&SiteCatalog.series(active)){
             if(e.getAction()==KeyEvent.ACTION_DOWN&&e.getRepeatCount()==0)skip();return true;
         }
         return super.dispatchKeyEvent(e);
@@ -424,8 +492,8 @@ public final class WebPlayerActivity extends Activity {
     @Override public boolean onKeyDown(int code,KeyEvent e){
         if(code==KeyEvent.KEYCODE_MEDIA_NEXT&&SiteCatalog.series(active)){if(e.getRepeatCount()==0)skip();return true;}
         if(code==KeyEvent.KEYCODE_MENU){if(wide){wide=false;fullscreen();}else options();return true;}
-        if(BuildConfig.TV&&code==KeyEvent.KEYCODE_DPAD_UP&&web!=null&&web.hasFocus()&&!wide&&custom==null&&web.getScrollY()==0){
-            (nextButton.getVisibility()==View.VISIBLE?nextButton:mode).requestFocus();return true;
+        if(tv&&code==KeyEvent.KEYCODE_DPAD_UP&&web!=null&&web.hasFocus()&&!wide&&custom==null&&web.getScrollY()==0){
+            (inlineNext.getVisibility()==View.VISIBLE?inlineNext:mode).requestFocus();return true;
         }
         return super.onKeyDown(code,e);
     }
