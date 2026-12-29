@@ -20,6 +20,7 @@ public final class WebPlayerActivity extends Activity {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private FrameLayout root, content;
     private LinearLayout bar,overlay;
+    WebView web;
     boolean tv;
     TextView server,inlineNext;
     private final Runnable conceal=()->{
@@ -59,7 +60,6 @@ public final class WebPlayerActivity extends Activity {
     }
     private TextView title,mode,info;
     private ProgressBar progress;
-    WebView web;
     private View custom;
     private WebChromeClient.CustomViewCallback customCallback;
     private boolean focus,wide,failed,userPage;
@@ -362,7 +362,7 @@ public final class WebPlayerActivity extends Activity {
             progress.setVisibility(View.GONE);
             if(filterOn)v.evaluateJavascript("(function(){if(document.getElementById('cl-clean'))return;let s=document.createElement('style');s.id='cl-clean';s.textContent='ins.adsbygoogle,iframe[id^=google_ads_iframe],.ad-banner,.ad-overlay,.ads-overlay,[data-ad-slot]{display:none!important;pointer-events:none!important}';document.head.appendChild(s);})()",null);
             active=v.getUrl();
-            if(playable(active)){
+            if(playable(active)&&!userPage){
                 v.evaluateJavascript(episodes,null);
                 starting=false;v.evaluateJavascript("window.__cl14&&window.__cl14.start("+filterOn+")",null);reveal();
             }

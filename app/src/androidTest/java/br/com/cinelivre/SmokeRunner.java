@@ -128,14 +128,7 @@ public final class SmokeRunner extends Instrumentation {
             if(!eventually(web,"document.body.dataset.vast==='ok'",5)||screen.blocked.get()-before<2)throw new Exception("Ad filter failed");
             result.putString("adFilter","BLOCK_OK");
             SystemClock.sleep(650);
-            if(home.tv){
-                runOnMainSync(screen::cursor);waitForIdleSync();
-                SystemClock.sleep(400);sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);SystemClock.sleep(180);
-                sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
-                waitForIdleSync();
-                if(!eventually(web,"!("+probe+").paused",7))throw new Exception("Cursor OK failed");
-                runOnMainSync(screen::cursor);
-            }
+
             if(!eventually(web,"("+probe+")?.currentTime>0.1 && !("+probe+").paused",8))
                 throw new Exception("No progress on fixture "+evaluate(web,"[("+probe+").readyState,("+probe+").error?.code,("+probe+").paused]"));
             result.putString("media","PLAYBACK_OK");

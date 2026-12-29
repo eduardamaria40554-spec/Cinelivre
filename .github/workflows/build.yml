@@ -50,6 +50,11 @@ jobs:
           path: app-debug.apk
           if-no-files-found: error
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Test-universal
+          path: app/build/outputs/apk/androidTest/universal/debug/app-universal-debug-androidTest.apk
+          if-no-files-found: error
       - name: Testar catálogo e vídeo no Android 14
         if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[android-test]')
         run: bash ci/device.sh
@@ -76,6 +81,11 @@ jobs:
             sleep 5
           done
           test -s app-debug.apk
+          for attempt in {1..10}; do
+            if gh run download "$GITHUB_RUN_ID" -n Test-universal; then break; fi
+            sleep 3
+          done
+          test -s app-universal-debug-androidTest.apk
           sha256sum app-debug.apk
       - name: Testar inicialização pelo menu da TV
         run: bash ci/device.sh

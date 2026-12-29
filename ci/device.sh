@@ -67,6 +67,9 @@ if [[ "${TV_SYSTEM:-}" == 'true' ]]; then
     echo "LAUNCH_OK $1"
   }
   start_check LEANBACK_LAUNCHER
+  adb install -r -t app-universal-debug-androidTest.apk
+  runner=$(adb shell pm list instrumentation | sed -n 's/^instrumentation:\([^ ]*SmokeRunner\).*/\1/p' | tr -d '\r' | head -1)
+  timeout 150 adb shell am instrument -w -r "$runner" | tee "$RUNNER_TEMP/tv.log"
   adb shell svc wifi disable || true
   adb shell svc data disable || true
   adb shell cmd connectivity airplane-mode enable || true
@@ -77,6 +80,7 @@ if [[ "${TV_SYSTEM:-}" == 'true' ]]; then
   adb shell dumpsys webviewupdate | head -12
   start_check LAUNCHER
   start_check LEANBACK_LAUNCHER
+  grep -q CINELIVRE_SMOKE_OK "$RUNNER_TEMP/tv.log"
   exit 0
 fi
 adb install -r -t app/build/outputs/apk/androidTest/$DEVICE/debug/app-$DEVICE-debug-androidTest.apk
