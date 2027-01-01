@@ -104,6 +104,15 @@ public final class SmokeRunner extends Instrumentation {
                     result.putInt("matches",home.grid.getCount());
                     if(!original||!endgame)throw new Exception("Missing expected title in "+home.grid.getCount()+" hits");
                     result.putString("search","VINGADORES_OK");
+                    home.baseSection="Animes";home.setQuery("zatch");home.lastQuery="zatch";
+                    StringBuilder cards=new StringBuilder();
+                    for(int n=1;n<=20;n++)cards.append("<a href='/").append(890000+n).append("'>Zatch Bell").append(n%2==0?" Dublado":"").append(" – Episódio ").append(n).append(" – Exemplo</a>");
+                    home.applyPage(SiteCatalog.parse(cards.toString(),SiteCatalog.ANIME),false);
+                    if(home.grid.getCount()!=1)throw new Exception("Grouped anime count "+home.grid.getCount());
+                    MainActivity.Item group=(MainActivity.Item)home.grid.getItemAtPosition(0);
+                    if(!group.title.equals("Zatch Bell")||group.parts.size()!=20)throw new Exception("Group title or size "+group.title);
+                    result.putString("group","20_TO_1_OK");
+                    home.setQuery("");home.lastQuery="";
                 }catch(Throwable e){failure.set(e);}
             });
             if(failure.get()!=null)throw failure.get();

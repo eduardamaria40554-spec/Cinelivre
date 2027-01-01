@@ -36,7 +36,14 @@ final class SourceImporter {
     static String htmlError(){
         return "Este site HTML não é compatível. Cole o endereço do Pobreflix ou Anitube ou um link direto de catálogo ou vídeo.";
     }
-    static Result fetch(String source,String title)throws Exception {
+    static Result fetch(String source,String title)throws Exception {return fetch(source,title,null);}
+    static String episodePage(String url)throws Exception{
+        if(!SiteCatalog.detail(url))throw new IOException("Página inválida");
+        StringBuilder html=new StringBuilder();
+        fetch(url,"",html);
+        return html.toString();
+    }
+    private static Result fetch(String source,String title,StringBuilder html)throws Exception {
         if(!valid(source))throw new IOException("O endereço precisa ser HTTPS válido.");
         HttpURLConnection c=null; String current=source;long deadline=System.currentTimeMillis()+45000;
         try {
@@ -71,7 +78,12 @@ final class SourceImporter {
                 if(pathOf(current).endsWith(".mp4")&&!prefix.startsWith("[")&&!prefix.startsWith("{")&&!prefix.startsWith("#EXTM3U")&&!ct.contains("text/")&&!ct.contains("json"))throw new IOException("O endereço termina em MP4, mas o servidor não retornou um vídeo MP4 reconhecível.");
                 out.write(first,0,n);byte[] buffer=new byte[8192];int k;
                 while((k=in.read(buffer))!=-1){if(System.currentTimeMillis()>deadline)throw new IOException("Tempo limite excedido.");if(out.size()+k>MAX_BYTES)throw new IOException("Catálogo excede 4 MB. Divida a lista em partes menores.");out.write(buffer,0,k);}
-                return parse(new String(out.toByteArray(),StandardCharsets.UTF_8),current,title);
+                String content=new String(out.toByteArray(),StandardCharsets.UTF_8);
+                if(html!=null){
+                    if(!SiteCatalog.detail(current)||SiteCatalog.anime(current)!=SiteCatalog.anime(source))throw new IOException("Página inválida");
+                    html.append(content);return null;
+                }
+                return parse(content,current,title);
             }
         }catch(SocketTimeoutException e){throw new IOException("Tempo limite: o servidor não respondeu. Tente novamente ou verifique a URL.");}
         catch(UnknownHostException e){throw new IOException("Não foi possível localizar o servidor. Verifique o domínio e a conexão.");}

@@ -43,7 +43,7 @@ adb install -r app-debug.apk
 if [[ "${TV_SYSTEM:-}" == 'true' ]]; then
   adb shell getprop ro.build.version.release
   adb shell pm list features | grep -Ei 'leanback|television'
-  pkg=br.com.cinelivre.universal18
+  pkg=br.com.cinelivre.universal19
   trap 'adb logcat -d -s AndroidRuntime:E CineLivre:E | tail -70; adb emu kill || true' EXIT
   adb shell input keyevent KEYCODE_WAKEUP
   adb shell wm dismiss-keyguard || true

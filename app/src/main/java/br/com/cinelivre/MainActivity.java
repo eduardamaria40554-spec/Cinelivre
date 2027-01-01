@@ -26,6 +26,8 @@ public class MainActivity extends Activity {
     final Handler handler=new Handler(Looper.getMainLooper());
     final Runnable checkpoint=new Runnable(){public void run(){savePosition();handler.postDelayed(this,3000);}};
     static class Item {
+        ArrayList<Item> parts;
+        Item original;
         String title,kind,url,description,series,credit,poster,year; int season,episode;
         Item(JSONObject j){poster=SiteCatalog.safeCover(SiteCatalog.HOME,j.optString("poster"));year=j.optString("year");title=j.optString("title");kind=j.optString("kind","Filme");url=j.optString("url");description=j.optString("description");series=j.optString("series");credit=j.optString("credit");season=j.optInt("season",1);episode=j.optInt("episode",1);}
         JSONObject json()throws JSONException{
@@ -64,7 +66,7 @@ public class MainActivity extends Activity {
         android.util.Log.e("CineLivre","TV startup",failure);
         recovery=true;ticket++;
         LinearLayout box=vertical();box.setGravity(Gravity.CENTER);box.setBackgroundColor(BG);
-        box.addView(text("CineLivre TV 1.8",26,FG,true));gap(box,10);
+        box.addView(text("CineLivre TV 1.9",26,FG,true));gap(box,10);
         box.addView(text("O catálogo não iniciou. Você pode abrir uma fonte diretamente.",16,FG,false));
         box.addView(text("TV-01 • "+failure.getClass().getSimpleName()+" • Android "+Build.VERSION.RELEASE,15,MUTED,false));
         gap(box,14);
@@ -136,7 +138,7 @@ public class MainActivity extends Activity {
         boolean star=!favorite(m);prefs.edit().putBoolean("fav:"+key(m),star).apply();
         if(SiteCatalog.detail(m.url)){
             ArrayList<Item> favorites=readItems("stars");favorites.removeIf(x->x.url.equals(m.url));
-            if(star)favorites.add(0,m);
+            if(star)favorites.add(0,m.original==null?m:m.original);
             writeItems("stars",favorites);
         }
         if(filter.equals("Favoritos"))refreshLocal();else adapter.notifyDataSetChanged();
@@ -521,6 +523,7 @@ public class MainActivity extends Activity {
             if(online&&!Genres.matches(baseSection,m.url,m.year,year))continue;
             if(q.isEmpty()||SiteCatalog.match(online?m.title:m.label()+" "+m.description,q))visible.add(m);
         }
+        if(online&&!q.isEmpty())groupTitles();
         section.setText((online?lastQuery.isEmpty()?genre==0?baseSection:categories()[genre]:"Resultados":filter)+(busy?"  ·  Carregando…":"  ·  "+visible.size()));
         notice.setVisibility(View.GONE);
         if(visible.isEmpty()&&!busy){
@@ -529,6 +532,82 @@ public class MainActivity extends Activity {
             openSite.setOnClickListener(v->openWeb(pageUrl,SiteCatalog.brand(pageUrl)));
         }
         adapter.notifyDataSetChanged();showMore(visible.size()<8);
+    }
+    private void groupTitles(){
+        LinkedHashMap<String,Item> grouped=new LinkedHashMap<>();
+        for(Item raw:visible){
+            if(!SiteCatalog.series(raw.url)){grouped.put(raw.url,raw);continue;}
+            String id=EpisodeIndex.key(raw.title,raw.url);
+            Item g=grouped.get(id);
+            if(g==null){
+                g=new Item(new JSONObject());g.title=EpisodeIndex.title(raw.title,raw.url);
+                g.url=raw.url;g.kind=raw.kind;g.year=raw.year;g.poster=raw.poster;
+                g.original=raw;g.parts=new ArrayList<>();grouped.put(id,g);
+            }
+            if(SiteCatalog.show(raw.url)){g.url=raw.url;g.original=raw;}
+            if(g.poster.isEmpty()&&!raw.poster.isEmpty())g.poster=raw.poster;
+            g.parts.add(raw);
+        }
+        visible.clear();visible.addAll(grouped.values());
+    }
+    private void episodesFor(Item group){
+        LinkedHashMap<String,EpisodeIndex.Row> seed=new LinkedHashMap<>();
+        LinkedHashMap<String,String> sources=new LinkedHashMap<>();
+        String key=EpisodeIndex.key(group.title,group.url);
+        LinkedHashMap<String,Item> all=new LinkedHashMap<>();
+        for(Item i:group.parts)all.put(i.url,i);
+        for(Item i:index.values())if(SiteCatalog.series(i.url)&&key.equals(EpisodeIndex.key(i.title,i.url)))all.put(i.url,i);
+        for(Item i:all.values()){
+            String lang=EpisodeIndex.audio(i.title);
+            if(!sources.containsKey(lang)||SiteCatalog.show(i.url))sources.put(lang,i.url);
+            EpisodeIndex.Row r=new EpisodeIndex.Row(i.url,i.title,lang);
+            if(!SiteCatalog.show(i.url)&&r.number>=0)seed.put(i.url,r);
+        }
+        LinearLayout box=vertical();box.setPadding(dp(18),dp(6),dp(18),dp(6));
+        TextView status=text("Buscando lista completa…",14,MUTED,false);
+        box.addView(status);ListView list=new ListView(this);
+        box.addView(list,new LinearLayout.LayoutParams(-1,Math.round(getResources().getDisplayMetrics().heightPixels*.51f)));
+        ArrayList<EpisodeIndex.Row> rows=new ArrayList<>(EpisodeIndex.sorted(seed));
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,new ArrayList<String>());
+        list.setAdapter(adapter);
+        ArrayList<String> lists=new ArrayList<>();
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(group.title).setView(box)
+            .setNegativeButton("Fechar",null).setNeutralButton("Abrir na fonte",(dlg,which)->openWeb(lists.isEmpty()?group.url:lists.get(0),group.title)).create();
+        list.setOnItemClickListener((view,child,pos,rowId)->{
+            if(pos<0||pos>=rows.size())return;
+            EpisodeIndex.Row r=rows.get(pos);dialog.dismiss();
+            SiteCatalog.classify(r.url,false);openWeb(r.url,group.title+" · "+r.label);
+        });
+        dialog.show();
+        Runnable update=()->{
+            adapter.setNotifyOnChange(false);adapter.clear();
+            for(EpisodeIndex.Row r:rows)adapter.add(r.label);
+            adapter.notifyDataSetChanged();
+            if(tv&&!rows.isEmpty()&&!list.hasFocus())list.requestFocus();
+        };
+        update.run();
+        int[] pending={sources.size()},found={0};
+        for(Map.Entry<String,String> entry:sources.entrySet()){
+            String url=entry.getValue(),lang=entry.getKey();
+            lookup.execute(()->{
+                Map<String,EpisodeIndex.Row> added=new LinkedHashMap<>();
+                String parent="";
+                try{parent=EpisodeIndex.expand(url,lang,added);}catch(Exception ignored){}
+                String page=parent;
+                runOnUiThread(()->{
+                    if(isDestroyed()||isFinishing()||!dialog.isShowing())return;
+                    String selected=list.getSelectedItemPosition()>=0&&list.getSelectedItemPosition()<rows.size()?rows.get(list.getSelectedItemPosition()).url:"";
+                    if(!page.isEmpty()&&!lists.contains(page))lists.add(page);
+                    if(!added.isEmpty())found[0]++;
+                    seed.putAll(added);rows.clear();rows.addAll(EpisodeIndex.sorted(seed));update.run();
+                    if(!selected.isEmpty())for(int i=0;i<rows.size();i++)if(rows.get(i).url.equals(selected)){list.setSelection(i);break;}
+                    if(--pending[0]==0){
+                        if(rows.isEmpty()){dialog.dismiss();openWeb(lists.isEmpty()?group.url:lists.get(0),group.title);return;}
+                        status.setText(rows.size()+" opções"+(found[0]<sources.size()?" · Lista parcial. Confira a fonte.":" · Escolha o episódio"));
+                    }
+                });
+            });
+        }
     }
     final class Card extends LinearLayout {
         final FrameLayout frame;
@@ -558,12 +637,12 @@ public class MainActivity extends Activity {
         }
         void show(Item m){
             heading.setText(m.label());boolean web=SiteCatalog.detail(m.url);
-            sub.setText((SiteCatalog.anime(m.url)?"Anime":m.kind)+(m.year.isEmpty()?"":"  ·  "+m.year)+(web?"":position(m)>0?"  ·  Continuar":"  ·  Assistir"));
+            sub.setText(m.parts!=null?m.kind+"  ·  Ver episódios":(SiteCatalog.anime(m.url)?"Anime":m.kind)+(m.year.isEmpty()?"":"  ·  "+m.year)+(web?"":position(m)>0?"  ·  Continuar":"  ·  Assistir"));
             boolean saved=favorite(m);star.setText(saved?"♥":"♡");star.setTextColor(saved?RED:FG);
             star.setContentDescription((saved?"Remover dos favoritos ":"Favoritar ")+m.label());
             star.setOnClickListener(v->toggle(m));options.setOnClickListener(v->localOptions(m));
             options.setVisibility(web?View.GONE:View.VISIBLE);
-            posters.bind(pic,m.poster);setOnClickListener(v->{hideKeyboard();remember(m);play(m,false);});
+            posters.bind(pic,m.poster);setOnClickListener(v->{hideKeyboard();remember(m.original==null?m:m.original);if(m.parts!=null)episodesFor(m);else play(m,false);});
             setOnLongClickListener(v->{if(web)toggle(m);else localOptions(m);return true;});
             setContentDescription("Assistir "+m.label());if(tv){setFocusable(false);setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);setClickable(false);setLongClickable(false);}
         }
@@ -631,7 +710,7 @@ public class MainActivity extends Activity {
             if(w==2)importDialog();
             if(w==3)addDialog();
             if(w==4)local(LIBRARY);
-            if(w==5)new AlertDialog.Builder(this).setTitle(tv?"CineLivre TV 1.8":"CineLivre 1.8").setMessage(
+            if(w==5)new AlertDialog.Builder(this).setTitle(tv?"CineLivre TV 1.9":"CineLivre 1.9").setMessage(
                 "As capas e os títulos são lidos do Pobreflix e do Anitube. A reprodução web usa o player do site e depende dos servidores externos. Use apenas fontes que você tenha autorização para acessar.\n\nOs favoritos e o histórico ficam neste aparelho. Os exemplos de Minha lista são obras da Blender Foundation. Créditos em Detalhes.\n\nstudio.blender.org/films/\ncreativecommons.org/licenses/by/3.0/\n\nAnálise de HTML com jsoup, licença MIT.").setPositiveButton("OK",null).show();
         }).show();
     }
