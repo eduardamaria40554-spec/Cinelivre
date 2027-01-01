@@ -92,8 +92,17 @@ public final class SmokeRunner extends Instrumentation {
                     result.putString("empty","EMPTY_OK");
                     home.baseSection="Filmes";home.year="";home.genre=0;
                     home.applyPage(SiteCatalog.parse("<a class='block' href='/filmes/online/demo-101/'><div class='info'><h3>Os Vingadores</h3><p>2012</p></div></a>",SiteCatalog.MOVIES),false);
+                    home.applyPage(SiteCatalog.parse("<a class='block' href='/filmes/online/demo-102/'><div class='info'><h3>Vingadores: Ultimato</h3></div></a>",SiteCatalog.MOVIES),false);
                     home.applyPage(demo,false);home.setQuery("vingadores");home.localResults("vingadores");
-                    if(home.grid.getCount()!=1||!"Os Vingadores".equals(((MainActivity.Item)home.grid.getItemAtPosition(0)).title))throw new Exception("Search regression");
+                    boolean original=false,endgame=false;
+                    for(int n=0;n<home.grid.getCount();n++){
+                        MainActivity.Item hit=(MainActivity.Item)home.grid.getItemAtPosition(n);
+                        if(!SiteCatalog.match(hit.title,"vingadores")||SiteCatalog.series(hit.url))throw new Exception("Unrelated search result");
+                        original|=hit.title.equals("Os Vingadores");
+                        endgame|=hit.title.equals("Vingadores: Ultimato");
+                    }
+                    result.putInt("matches",home.grid.getCount());
+                    if(!original||!endgame)throw new Exception("Missing expected title in "+home.grid.getCount()+" hits");
                     result.putString("search","VINGADORES_OK");
                 }catch(Throwable e){failure.set(e);}
             });
