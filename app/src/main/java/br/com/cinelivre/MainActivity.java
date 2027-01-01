@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
     private LinearLayout notice;
     private ProgressBar loading;
     private boolean online=true,quiet=false,busy=false;
-    private int ticket=0;
+    int ticket=0;
     String pageUrl=SiteCatalog.HOME,moreUrl="",retryUrl="",lastQuery="",baseSection="Início";
     private final Runnable sendSearch=()->submitSearch();
     private static final int SITE=80;

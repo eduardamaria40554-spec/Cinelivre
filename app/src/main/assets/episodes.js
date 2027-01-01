@@ -161,7 +161,21 @@
    if(v){
      if(!v.paused&&!v.ended&&v.currentTime>0&&!done)signal('playing');
      if(!started&&!done&&v.paused&&!v.ended&&!v.error&&deadline)v.play().catch(()=>{});
-   }else if(frame())send({action:'start',block});
+   }else if(frame()){
+     const f=frame();
+     send({action:'start',block});
+     try{
+       const doc=f.contentDocument;
+       if(doc){
+         if(!f.contentWindow.__cl14)listen(doc);
+         const media=doc.querySelector('video');
+         if(media&&media.offsetWidth>100&&media.offsetHeight>50&&!ad(media)&&!media.error&&!media.ended){
+           if(!media.paused&&media.currentTime>0&&!done)signal('playing');
+           if(!done&&deadline&&media.paused)media.play().catch(()=>{});
+         }
+       }
+     }catch(ignore){}
+   }
  }
  state.start=(filter)=>{
    if(typeof filter==='boolean')block=filter;

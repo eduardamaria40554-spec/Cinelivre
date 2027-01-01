@@ -70,6 +70,7 @@ if [[ "${TV_SYSTEM:-}" == 'true' ]]; then
   adb install -r -t app-universal-debug-androidTest.apk
   runner=$(adb shell pm list instrumentation | sed -n 's/^instrumentation:\([^ ]*SmokeRunner\).*/\1/p' | tr -d '\r' | head -1)
   timeout 150 adb shell am instrument -w -r "$runner" | tee "$RUNNER_TEMP/tv.log"
+  if ! grep -q CINELIVRE_SMOKE_OK "$RUNNER_TEMP/tv.log"; then adb logcat -d -b crash | tail -65; adb logcat -d -s ActivityManager:E chromium:E CineLivre:E | tail -25; fi
   adb shell svc wifi disable || true
   adb shell svc data disable || true
   adb shell cmd connectivity airplane-mode enable || true

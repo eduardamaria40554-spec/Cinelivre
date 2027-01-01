@@ -355,6 +355,8 @@ public final class WebPlayerActivity extends Activity {
         private void layoutPage(WebView v){
             if(web==null||failed||!playable(v.getUrl())||userPage)return;
             active=v.getUrl();focus=true;mode.setText("Página");locate(++navigation,0);
+            v.evaluateJavascript(episodes,null);
+            v.evaluateJavascript("window.__cl14&&window.__cl14.start("+filterOn+")",null);
         }
         @Override public void onPageCommitVisible(WebView v,String url){ layoutPage(v); }
         @Override public void onPageFinished(WebView v,String url){

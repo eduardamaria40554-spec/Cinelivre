@@ -55,7 +55,7 @@ public final class SmokeRunner extends Instrumentation {
             waitForIdleSync();
             final AtomicInteger count=new AtomicInteger();
             final AtomicReference<MainActivity.Item> movie=new AtomicReference<>();
-            for(int k=0;k<12;k++){
+            for(int k=0;k<32;k++){
                 runOnMainSync(()->{
                     GridView g=findGrid(home.getWindow().getDecorView());
                     if(g==null)return;
@@ -70,7 +70,7 @@ public final class SmokeRunner extends Instrumentation {
             if(count.get()==0){
                 runOnMainSync(()->result.putString("network_status",diagnostics(home.getWindow().getDecorView())));
                 SourceImporter.Result fixture=SiteCatalog.parse("<article><h2>Exemplo</h2><a href='/filmes/online/assistir-teste-online/'></a></article>",SiteCatalog.HOME);
-                runOnMainSync(()->home.applyPage(fixture,false));waitForIdleSync();
+                runOnMainSync(()->{home.ticket++;home.applyPage(fixture,false);});waitForIdleSync();
             }
             AtomicReference<Throwable> failure=new AtomicReference<>();
             runOnMainSync(()->{
@@ -130,7 +130,7 @@ public final class SmokeRunner extends Instrumentation {
             SystemClock.sleep(650);
 
             if(!eventually(web,"("+probe+")?.currentTime>0.1 && !("+probe+").paused",8))
-                throw new Exception("No progress on fixture "+evaluate(web,"[("+probe+").readyState,("+probe+").error?.code,("+probe+").paused]"));
+                throw new Exception("No progress on fixture "+evaluate(web,"[("+probe+").readyState,("+probe+").error?.code,("+probe+").paused,document.hidden,window.__cl14?.menu,document.querySelector('iframe')?.contentWindow?.__cl14?.menu,location.pathname]"));
             result.putString("media","PLAYBACK_OK");
             if(screen.getRequestedOrientation()!=(home.tv?0:6))throw new Exception("Auto orientation");
             if(!eventually(web,"innerWidth>innerHeight && "+fits,10))throw new Exception("Landscape fit failed");
