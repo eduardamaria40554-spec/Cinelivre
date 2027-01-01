@@ -168,16 +168,19 @@ public final class SmokeRunner extends Instrumentation {
             evaluate(web,"window.__cl14.command('select',0)");
             if(!eventually(web,"document.title==='720p'",3))throw new Exception("Override");
             result.putString("servers","AUTO_MANUAL_OK");
-            stage("anime");String first=SiteCatalog.ANIME+"870001";
+            stage("anime");String viewer="https://allappinc.com/episodio/?view=controlled";String first=SiteCatalog.ANIME+"870001";
             String second=SiteCatalog.ANIME+"870002";
             String third=SiteCatalog.ANIME+"870003";
             runOnMainSync(()->{
                 web.setWebViewClient(screen.new Pages(){
                     @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view,android.webkit.WebResourceRequest request){
                         String u=request.getUrl().toString();
-                        if(u.equals(first)||u.equals(second)||u.equals(third)){
+                        if(u.equals(first)||SiteCatalog.gate(u)||u.equals(viewer)||u.equals(second)||u.equals(third)){
                             String link=u.equals(first)?second:u.equals(second)?third:"";
                             String body=fixture.replace("muted loop","muted").replace("</body></html>",(link.isEmpty()?"":"<a href='"+link+"'>Próximo navigate_next</a>")+"</body></html>");
+                            if(u.equals(first))body="<div id='player'><a href='/x2episodio/?id=local'>Abrir vídeo</a></div><a href='"+second+"'>Próximo navigate_next</a>";
+                            if(SiteCatalog.gate(u))body="<script>location.replace('"+viewer+"')</script>";
+                            if(u.equals(viewer))body=fixture.replace("class='bd'","id='player'").replace("<iframe allowfullscreen","<iframe class='playerBgx' allowfullscreen");
                             return new android.webkit.WebResourceResponse("text/html","UTF-8",new java.io.ByteArrayInputStream(body.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
                         }
                         return super.shouldInterceptRequest(view,request);
@@ -185,7 +188,7 @@ public final class SmokeRunner extends Instrumentation {
                 });
                 web.loadUrl(first);
             });
-            if(!eventually(web,"location.href==='"+first+"'&&!!("+probe+")&&!!window.__cl14",12))throw new Exception("No episode 1");
+            if(!eventually(web,"location.href==='"+viewer+"'&&("+probe+")?.currentTime>0.1&&!!window.__cl14",18))throw new Exception("No episode 1");
             SystemClock.sleep(900);
             if(home.tv){
                 runOnMainSync(()->web.requestFocus());waitForIdleSync();

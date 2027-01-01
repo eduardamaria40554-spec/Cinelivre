@@ -96,6 +96,7 @@ public final class WebPlayerActivity extends Activity {
         long now=SystemClock.elapsedRealtime();if(now-lastSkip<1200)return;lastSkip=now;
         if(custom!=null){hideCustom();wide=true;fullscreen();}
         if(SiteCatalog.episode(active)){
+            if(followingAnime&&SiteCatalog.numeric(animeNext)){String n=animeNext;SiteCatalog.classify(n,false);starting=true;load(n);return;}
             String old=active;
             web.evaluateJavascript("window.__cl14?window.__cl14.link():''",v->{
                 if(web==null||!old.equals(active))return;
@@ -218,7 +219,7 @@ public final class WebPlayerActivity extends Activity {
     private void notifyUser(String m){Toast.makeText(this,m,Toast.LENGTH_SHORT).show();}
     private void load(String url){
         if(!SiteCatalog.owns(url)||web==null)return;
-        active=url;failed=false;userPage=false;focus=playable(url);buttons(url);fit();info.setVisibility(View.GONE);web.setVisibility(View.VISIBLE);
+        followingAnime=false;animeNext="";active=url;failed=false;userPage=false;focus=playable(url);buttons(url);fit();info.setVisibility(View.GONE);web.setVisibility(View.VISIBLE);
         title.setText(url.equals(start)?initialName:SiteCatalog.detail(url)?SiteCatalog.label(url):SiteCatalog.brand(url));
         web.getSettings().setMediaPlaybackRequiresUserGesture(!playable(url));wide=focus;fullscreen();web.loadUrl(url);
     }
@@ -292,7 +293,7 @@ public final class WebPlayerActivity extends Activity {
         }
     }
     private void locate(int ticket,int attempt){
-        if(ticket!=navigation||web==null||failed||!focus||!SiteCatalog.detail(active)||!SiteCatalog.owns(web.getUrl()))return;
+        if(ticket!=navigation||web==null||failed||!focus||!SiteCatalog.detail(active)||(!SiteCatalog.owns(web.getUrl())&&!playerStep(web.getUrl())))return;
         web.evaluateJavascript(focusScript,answer->{
             if(ticket!=navigation||web==null||failed||!focus)return;
             if("true".equals(answer)){fit();info.setVisibility(View.GONE);return;}
@@ -328,6 +329,25 @@ public final class WebPlayerActivity extends Activity {
     }
     volatile boolean filterOn=true;
     final java.util.concurrent.atomic.AtomicInteger blocked=new java.util.concurrent.atomic.AtomicInteger();
+    private boolean followingAnime;
+    private String animeNext="";
+    private boolean playerStep(String url){
+        return followingAnime&&SiteCatalog.numeric(active)&&(SiteCatalog.gate(url)||SiteCatalog.viewer(url));
+    }
+    private void animeButton(WebView v,String page){
+        if(followingAnime||!SiteCatalog.numeric(page)||!page.equals(active)||userPage)return;
+        v.evaluateJavascript("(()=>{const a=Array.from(document.querySelectorAll('#player a[href]')).find(x=>/^[/]x2episodio[/]?$/.test(x.pathname));const n=Array.from(document.links).find(x=>/^[/][0-9]+[/]?$/.test(x.pathname)&&/navigate_next|pr[oó]ximo/i.test(x.textContent));return [a?a.href:'',n?n.href:'']})()",value->{
+            if(web!=v||followingAnime||!page.equals(active)||userPage||failed)return;
+            try{
+                org.json.JSONArray links=new org.json.JSONArray(value);
+                String dest=links.optString(0),next=links.optString(1);
+                if(!SiteCatalog.gate(dest))return;
+                animeNext=SiteCatalog.numeric(next)&&!next.equals(page)?next:"";
+                followingAnime=true;navigation++;SiteCatalog.classify(page,false);
+                v.loadUrl(dest,java.util.Collections.singletonMap("Referer",page));
+            }catch(Exception ignored){}
+        });
+    }
     class Pages extends WebViewClient {
         @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){
             if(!filterOn||request.isForMainFrame())return null;
@@ -342,26 +362,35 @@ public final class WebPlayerActivity extends Activity {
         }
         @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
             String u=r.getUrl().toString();
-            if(r.isForMainFrame())return !SiteCatalog.owns(u);
+            if(r.isForMainFrame())return !SiteCatalog.owns(u)&&!playerStep(u);
             String scheme=r.getUrl().getScheme();
             return !("https".equalsIgnoreCase(scheme)||"about:blank".equals(u)||"blob".equalsIgnoreCase(scheme));
         }
         @Override public void onPageStarted(WebView v,String url,Bitmap icon){
+            if(playerStep(url)){
+                navigation++;focus=wide=true;userPage=false;info.setVisibility(View.GONE);
+                v.getSettings().setMediaPlaybackRequiresUserGesture(false);fullscreen();return;
+            }
             if(!SiteCatalog.owns(url)){v.stopLoading();return;}
+            followingAnime=false;animeNext="";
             navigation++;active=url;failed=false;userPage=false;focus=playable(url);buttons(url);fit();
             wide=focus;v.getSettings().setMediaPlaybackRequiresUserGesture(!focus);fullscreen();mode.setEnabled(true);info.setVisibility(View.GONE);
             title.setText(url.equals(start)?initialName:focus?SiteCatalog.label(url):SiteCatalog.brand(url));
             progress.setVisibility(wide?View.GONE:View.VISIBLE);progress.setProgress(0);
         }
         private void layoutPage(WebView v){
-            if(web==null||failed||!playable(v.getUrl())||userPage)return;
-            active=v.getUrl();focus=true;mode.setText("Página");locate(++navigation,0);
+            String current=playerStep(v.getUrl())?active:v.getUrl();
+            if(web==null||failed||!playable(current)||userPage||SiteCatalog.gate(v.getUrl()))return;
+            active=current;focus=true;mode.setText("Página");locate(++navigation,0);
             v.evaluateJavascript(episodes,null);
             v.evaluateJavascript("window.__cl14&&window.__cl14.start("+filterOn+")",null);
         }
-        @Override public void onPageCommitVisible(WebView v,String url){ if(!SiteCatalog.numeric(url))layoutPage(v); }
+        @Override public void onPageCommitVisible(WebView v,String url){ if(SiteCatalog.numeric(url))animeButton(v,url);else layoutPage(v); }
         @Override public void onPageFinished(WebView v,String url){
-            if(web==null||failed||!SiteCatalog.owns(v.getUrl()))return;
+            if(web==null||failed)return;
+            if(playerStep(v.getUrl())){progress.setVisibility(View.GONE);layoutPage(v);return;}
+            if(followingAnime||!SiteCatalog.owns(v.getUrl()))return;
+            animeButton(v,v.getUrl());
             progress.setVisibility(View.GONE);
             if(filterOn)v.evaluateJavascript("(function(){if(document.getElementById('cl-clean'))return;let s=document.createElement('style');s.id='cl-clean';s.textContent='ins.adsbygoogle,iframe[id^=google_ads_iframe],.ad-banner,.ad-overlay,.ads-overlay,[data-ad-slot]{display:none!important;pointer-events:none!important}';document.head.appendChild(s);})()",null);
             active=v.getUrl();
@@ -375,8 +404,8 @@ public final class WebPlayerActivity extends Activity {
             }
             if(SiteCatalog.numeric(active)&&!userPage){
                 final String page=active;
-                v.evaluateJavascript("(()=>{let links=[...document.links].filter(a=>a.origin===location.origin&&/^[/][0-9]+[/]?$/.test(a.pathname));return /todos os epis[oó]dios|lista de epis[oó]dios/i.test(document.title)||(links.filter(a=>/epis[oó]dio *[0-9]/i.test(a.textContent)).length>=2&&!document.querySelector('video')&&!links.some(a=>/navigate_next|pr[oó]ximo/i.test(a.textContent)))})()",ans->{
-                    if(web==null||!page.equals(active)||userPage)return;
+                v.evaluateJavascript("(()=>{let links=[...document.links].filter(a=>a.origin===location.origin&&/^[/][0-9]+[/]?$/.test(a.pathname));return /todos os epis[oó]dios|lista de epis[oó]dios/i.test(document.title)||(links.filter(a=>/epis[oó]dio *[0-9]/i.test(a.textContent)).length>=2&&!document.querySelector('#player,video')&&!links.some(a=>/navigate_next|pr[oó]ximo/i.test(a.textContent)))})()",ans->{
+                    if(web==null||followingAnime||!page.equals(active)||userPage)return;
                     boolean list="true".equals(ans);SiteCatalog.classify(page,list);
                     focus=wide=!list;buttons(page);fullscreen();
                     if(list){navigation++;userPage=true;listEpisodes();}else layoutPage(v);

@@ -63,6 +63,16 @@ final class SiteCatalog {
         return x;
     }
     static boolean detail(String url){return anime(url)?show(url)||episode(url):owns(url)&&DETAIL.matcher(SourceImporter.pathOf(url)).matches();}
+    static boolean category(String u){return anime(u)&&SourceImporter.pathOf(u).matches("/categoria/[^/]+/[^/]+(?:/page/[0-9]+)?/?");}
+    static boolean listOrDetail(String u){return category(u)||detail(u);}
+    static boolean gate(String u){return anime(u)&&SourceImporter.pathOf(u).matches("/x2episodio/?")&&u.matches(".*[?&]id=[^&#]+.*");}
+    static boolean viewer(String url){
+        try{
+            URI u=new URI(url);
+            return "https".equalsIgnoreCase(u.getScheme())&&"allappinc.com".equalsIgnoreCase(u.getHost())&&u.getUserInfo()==null&&(u.getPort()==-1||u.getPort()==443)
+                &&u.getRawPath().matches("/episodio/?")&&u.getRawQuery()!=null&&u.getRawQuery().matches("(?:.*&)?view=[^&]+.*");
+        }catch(Exception e){return false;}
+    }
     static boolean series(String url){return anime(url)?detail(url):show(url)||episode(url);}
     static String clean(String value) {return value.replaceAll("\\s+"," ").trim();}
     static String limited(String s,int count){return s.length()<=count?s:s.substring(0,count);}
@@ -75,7 +85,9 @@ final class SiteCatalog {
     }
     static String safeCover(String base,String value){
         if(value==null||value.trim().isEmpty()||value.length()>1400)return "";
-        String url=SourceImporter.resolve(base,value);
+        String src=value.trim().replace(" ","%20");
+        if(src.startsWith("http://anitube.biz/")||src.startsWith("http://www.anitube.biz/"))src="https"+src.substring(4);
+        String url=SourceImporter.resolve(base,src);
         try{
             URI u=new URI(url);
             if(owns(url))return url;
@@ -85,9 +97,10 @@ final class SiteCatalog {
         return "";
     }
     static String cover(Element card,String base){
-        for(Element img:card.select("img")){
-            for(String attr:new String[]{"data-src","data-lazy-src","data-original","src"}){
-                String url=safeCover(base,img.attr(attr));
+        for(Element img:card.select(".thumb img, img, picture source")){
+            for(String attr:new String[]{"data-src","data-lazy-src","data-original","data-lazy","data-srcset","srcset","src"}){
+                String raw=img.attr(attr);if(attr.endsWith("srcset"))raw=raw.trim().split("[ ,]",2)[0];
+                String url=safeCover(base,raw);
                 if(!url.isEmpty())return url;
             }
         }

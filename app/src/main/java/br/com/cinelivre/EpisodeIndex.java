@@ -61,8 +61,9 @@ final class EpisodeIndex {
     static String parent(Document doc,String url){
         for(Element a:doc.select("a[href]")){
             String dest=SourceImporter.resolve(url,a.attr("href")).split("[?#]",2)[0];
-            if(!SiteCatalog.detail(dest)||SiteCatalog.anime(url)!=SiteCatalog.anime(dest)||dest.equals(url))continue;
+            if(!SiteCatalog.listOrDetail(dest)||SiteCatalog.anime(url)!=SiteCatalog.anime(dest)||dest.equals(url))continue;
             String label=SiteCatalog.fold(a.text()+" "+a.attr("title")+" "+a.attr("aria-label"));
+            if(SiteCatalog.category(dest)&&label.contains("lista completa"))return dest;
             if(label.contains("lista completa")||label.contains("todos os episodios")||label.contains("lista de episodios")||(!SiteCatalog.anime(url)&&SiteCatalog.show(dest)&&a.closest(".controles")!=null))return dest;
         }
         return "";
@@ -70,16 +71,18 @@ final class EpisodeIndex {
     static int read(Document doc,String url,String lang,Map<String,Row> rows){
         int count=0;
         String hint=audio(doc.title());if(!hint.isEmpty())lang=hint;
-        for(Element a:doc.select("a[href]")){
+        boolean scoped=doc.selectFirst(".AniPageContainerLista a[href]")!=null;
+        for(Element a:doc.select(scoped?".AniPageContainerLista a[href]":"a[href]")){
             String dest=SourceImporter.resolve(url,a.attr("href")).split("[?#]",2)[0];
             if(dest.equals(url)||!SiteCatalog.detail(dest)||SiteCatalog.anime(url)!=SiteCatalog.anime(dest))continue;
             if(!SiteCatalog.anime(dest)&&!SiteCatalog.episode(dest))continue;
             if(a.closest("nav,footer,aside,.related,.recommendations")!=null)continue;
-            String label=SiteCatalog.clean(a.text());
+            String label=SiteCatalog.clean(a.selectFirst(".title")==null?a.text():a.selectFirst(".title").text());
             if(label.isEmpty()||(!EP.matcher(label).find()&&!a.attr("title").isEmpty()))label=a.attr("title");
+            label=label.replaceFirst("(?i)^assistir +","");
             Row row=new Row(dest,label,lang);
             if(row.number<0)continue;
-            if(SiteCatalog.anime(dest)&&EP.matcher(label).find()){
+            if(!scoped&&SiteCatalog.anime(dest)&&EP.matcher(label).find()){
                 String base=title(label,dest);
                 if(!base.equals(label)&&!SiteCatalog.fold(doc.title()).contains(SiteCatalog.fold(base))&&!doc.title().isEmpty())continue;
             }
@@ -93,16 +96,55 @@ final class EpisodeIndex {
         out.sort(Comparator.comparingInt((Row r)->r.season).thenComparingInt(r->r.number).thenComparing(r->r.lang));
         return out;
     }
+    interface Pages {String get(String url)throws Exception;}
     static String expand(String url,String lang,Map<String,Row> rows)throws Exception{
-        Document doc=Jsoup.parse(SourceImporter.episodePage(url),url);
-        String list=parent(doc,url);
-        if(!list.isEmpty()){
-            url=list;doc=Jsoup.parse(SourceImporter.episodePage(list),list);
-        }else if(!SiteCatalog.show(url)&&!SiteCatalog.fold(doc.title()).contains("todos os episodios")&&doc.select("a[href]").size()<2)return "";
-        int n=read(doc,url,lang,rows);
-        if(n>0||!list.isEmpty()||SiteCatalog.show(url)){
-            SiteCatalog.classify(url,true);return url;
+        return expand(url,lang,rows,SourceImporter::episodePage);
+    }
+    static String expand(String url,String lang,Map<String,Row> rows,Pages pages)throws Exception{
+        Document doc=Jsoup.parse(pages.get(url),url);
+        String list=doc.selectFirst(".AniPageContainerLista a")==null?parent(doc,url):"";
+        if(SiteCatalog.category(list)){
+            String root=SourceImporter.pathOf(list).replaceFirst("(/page/[0-9]+)?/?$","");
+            if(root.contains("animes-legendados"))lang="Legendado";
+            if(root.contains("animes-dublados"))lang="Dublado";
+            TreeMap<Integer,String> queue=new TreeMap<>();
+            Set<Integer> seen=new HashSet<>();queue.put(1,list);
+            boolean partial=false;
+            while(!queue.isEmpty()&&seen.size()<160){
+                Map.Entry<Integer,String> page=queue.pollLastEntry();
+                if(!seen.add(page.getKey()))continue;
+                String addr=page.getValue();
+                Document cat;
+                try{cat=Jsoup.parse(pages.get(addr),addr);}catch(Exception e){partial=true;continue;}
+                read(cat,addr,lang,rows);
+                for(Element a:cat.select("a[href]")){
+                    String u=SourceImporter.resolve(addr,a.attr("href")).split("[?#]",2)[0];
+                    if(SiteCatalog.category(u)){
+                        String p=SourceImporter.pathOf(u).replaceFirst("/$","");
+                        if(p.startsWith(root+"/page/")){
+                            int n=Row.num(p.substring(p.lastIndexOf('/')+1));
+                            if(n>1&&!seen.contains(n))queue.put(n,u);
+                        }
+                    }else if(SiteCatalog.numeric(u)&&SiteCatalog.fold(a.text()+" "+a.attr("title")).contains("todos os episodios")){
+                        String name=title(a.text().replaceFirst("(?i)^assistir +",""),u);
+                        if(!name.isEmpty()&&!SiteCatalog.fold(cat.title()).contains(SiteCatalog.fold(name))&&!cat.title().isEmpty())continue;
+                        try{
+                            Document full=Jsoup.parse(pages.get(u),u);
+                            Map<String,Row> complete=new LinkedHashMap<>();
+                            if(read(full,u,lang,complete)>0&&complete.keySet().containsAll(rows.keySet())){
+                                rows.putAll(complete);SiteCatalog.classify(u,true);return u;
+                            }
+                        }catch(Exception ignored){}
+                    }
+                }
+            }
+            return partial||!queue.isEmpty()||rows.isEmpty()?"":list;
         }
+        if(!list.isEmpty()){
+            url=list;doc=Jsoup.parse(pages.get(list),list);
+        }else if(SiteCatalog.numeric(url)&&doc.selectFirst("#player")!=null&&doc.selectFirst(".AniPageContainerLista")==null)return "";
+        int n=read(doc,url,lang,rows);
+        if(n>0){SiteCatalog.classify(url,true);return url;}
         return "";
     }
 }

@@ -35,12 +35,27 @@ final class Posters {
         });
     }
     private Bitmap download(String url){
+        Bitmap img=fetch(url,0);
+        if(img==null&&!closed&&url.startsWith("https://anitube.biz/"))img=fetch(url.replace("https://anitube.biz/",SiteCatalog.ANIME),0);
+        return img;
+    }
+    private Bitmap fetch(String url,int depth){
         HttpURLConnection c=null;
         try{
             if(!url.equals(SiteCatalog.safeCover(SiteCatalog.HOME,url)))return null;
             c=(HttpURLConnection)new URL(url).openConnection();c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(7000);c.setReadTimeout(9000);
-            if(c.getResponseCode()!=200)return null;
+            if(SiteCatalog.anime(url)){
+                c.setRequestProperty("Referer",SiteCatalog.ANIME);
+                c.setRequestProperty("Accept","image/webp,image/jpeg,image/png,image/*;q=0.8");
+            }
+            int code=c.getResponseCode();
+            if(code>=300&&code<400&&depth<4){
+                String next=SiteCatalog.safeCover(url,c.getHeaderField("Location"));
+                if(next.isEmpty()||next.equals(url)||SiteCatalog.anime(next)!=SiteCatalog.anime(url))return null;
+                c.disconnect();c=null;return fetch(next,depth+1);
+            }
+            if(code!=200)return null;
             try(InputStream in=c.getInputStream();ByteArrayOutputStream bytes=new ByteArrayOutputStream()){
                 byte[] b=new byte[8192];int n;
                 while((n=in.read(b))!=-1){if(bytes.size()+n>2800000||closed)return null;bytes.write(b,0,n);}

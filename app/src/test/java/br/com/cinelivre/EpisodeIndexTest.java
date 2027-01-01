@@ -29,4 +29,27 @@ public class EpisodeIndexTest {
     EpisodeIndex.read(Jsoup.parse("<a href='/episodios/online/ilha-2x1-dublado-21/'>Episódio 1</a><a href='/episodios/online/ilha-1x10-dublado-10/'>Episódio 10</a>"),root,"",rows);
     assertEquals(2,rows.size());assertEquals(10,EpisodeIndex.sorted(rows).get(0).number);
  }
+ @Test public void category()throws Exception{
+    String home=SiteCatalog.ANIME,cat=home+"categoria/animes-legendados/585",ep=home+"570098";
+    Map<String,String> pages=new HashMap<>();
+    pages.put(ep,"<a href='"+cat+"'>library_books LISTA COMPLETA</a>");
+    pages.put(cat,"<title>Zatch Bell</title><a href='"+cat+"/page/7'>7</a><a href='/570247'>Zatch Bell – Episódio 150</a>");
+    pages.put(cat+"/page/7","<title>Zatch Bell</title><a href='/23856'>Zatch Bell – Todos os Episódios</a><a href='/570098'>Zatch Bell – Episódio 01</a>");
+    StringBuilder full=new StringBuilder("<div class='AniPageContainerLista'>");
+    for(int i=1;i<=150;i++)full.append("<a href='/").append(570097+i).append("'>Zatch Bell – Episódio ").append(i).append("</a>");
+    pages.put(home+"23856",full.toString());
+    Map<String,EpisodeIndex.Row> out=new LinkedHashMap<>();
+    assertEquals(home+"23856",EpisodeIndex.expand(ep,"",out,pages::get));
+    assertEquals(150,out.size());assertEquals("Legendado",out.get(ep).lang);
+    out.clear();pages.remove(home+"23856");
+    EpisodeIndex.expand(ep,"",out,pages::get);assertEquals(2,out.size());
+ }
+ @Test public void imagesAndLinks()throws Exception{
+    String img="https://anitube.biz/wp-content/uploads/2022/08/zatch-bell.jpg";
+    String card="<a href='/570423'><div class='thumb'><img src='"+img+"'></div><div class='title'>Zatch Bell – Episódio 150</div></a>";
+    assertEquals(img,SiteCatalog.parse(card,SiteCatalog.ANIME+"?s=zatch").entries.getJSONObject(0).getString("poster"));
+    assertTrue(SiteCatalog.viewer("https://allappinc.com/episodio/?view=a"));
+    assertFalse(SiteCatalog.viewer("https://allappinc.com.example.org/episodio/?view=a"));
+    assertFalse(SiteCatalog.viewer("https://allappinc.com/ad/?view=a"));
+ }
 }

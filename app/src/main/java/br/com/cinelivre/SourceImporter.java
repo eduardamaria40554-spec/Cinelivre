@@ -38,7 +38,7 @@ final class SourceImporter {
     }
     static Result fetch(String source,String title)throws Exception {return fetch(source,title,null);}
     static String episodePage(String url)throws Exception{
-        if(!SiteCatalog.detail(url))throw new IOException("Página inválida");
+        if(!SiteCatalog.listOrDetail(url))throw new IOException("Página inválida");
         StringBuilder html=new StringBuilder();
         fetch(url,"",html);
         return html.toString();
@@ -80,7 +80,7 @@ final class SourceImporter {
                 while((k=in.read(buffer))!=-1){if(System.currentTimeMillis()>deadline)throw new IOException("Tempo limite excedido.");if(out.size()+k>MAX_BYTES)throw new IOException("Catálogo excede 4 MB. Divida a lista em partes menores.");out.write(buffer,0,k);}
                 String content=new String(out.toByteArray(),StandardCharsets.UTF_8);
                 if(html!=null){
-                    if(!SiteCatalog.detail(current)||SiteCatalog.anime(current)!=SiteCatalog.anime(source))throw new IOException("Página inválida");
+                    if(!SiteCatalog.listOrDetail(current)||SiteCatalog.anime(current)!=SiteCatalog.anime(source))throw new IOException("Página inválida");
                     html.append(content);return null;
                 }
                 return parse(content,current,title);

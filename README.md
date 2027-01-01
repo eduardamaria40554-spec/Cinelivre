@@ -1,4 +1,4 @@
-# CineLivre 1.9
+# CineLivre 2.0
 
 A pesquisa por título usa o catálogo carregado, os favoritos e os resultados online. Ao digitar, os filtros de gênero e ano são limpos. A aba Início consulta ambas as fontes.
 

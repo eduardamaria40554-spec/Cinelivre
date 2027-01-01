@@ -2,6 +2,7 @@
   const candidates = Array.from(document.querySelectorAll('.bd iframe,video,main iframe,article iframe,iframe'));
   let best=null,score=-1;
   for(const n of candidates){
+    if(document.querySelector('#player iframe.playerBgx')&&!n.matches('#player iframe.playerBgx'))continue;
     if(document.querySelector('.player-area,.servers-list')&&!n.closest('.player-area'))continue;
     if(n.closest('ins,aside,nav,footer,header,[role="dialog"],.trailer,.banner,.related,.modal')) continue;
     const b=n.getBoundingClientRect(), s=getComputedStyle(n);

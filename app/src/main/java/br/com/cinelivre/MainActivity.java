@@ -66,7 +66,7 @@ public class MainActivity extends Activity {
         android.util.Log.e("CineLivre","TV startup",failure);
         recovery=true;ticket++;
         LinearLayout box=vertical();box.setGravity(Gravity.CENTER);box.setBackgroundColor(BG);
-        box.addView(text("CineLivre TV 1.9",26,FG,true));gap(box,10);
+        box.addView(text("CineLivre TV 2.0",26,FG,true));gap(box,10);
         box.addView(text("O catálogo não iniciou. Você pode abrir uma fonte diretamente.",16,FG,false));
         box.addView(text("TV-01 • "+failure.getClass().getSimpleName()+" • Android "+Build.VERSION.RELEASE,15,MUTED,false));
         gap(box,14);
@@ -598,12 +598,15 @@ public class MainActivity extends Activity {
                     if(isDestroyed()||isFinishing()||!dialog.isShowing())return;
                     String selected=list.getSelectedItemPosition()>=0&&list.getSelectedItemPosition()<rows.size()?rows.get(list.getSelectedItemPosition()).url:"";
                     if(!page.isEmpty()&&!lists.contains(page))lists.add(page);
-                    if(!added.isEmpty())found[0]++;
+                    if(!added.isEmpty()&&!page.isEmpty())found[0]++;
                     seed.putAll(added);rows.clear();rows.addAll(EpisodeIndex.sorted(seed));update.run();
                     if(!selected.isEmpty())for(int i=0;i<rows.size();i++)if(rows.get(i).url.equals(selected)){list.setSelection(i);break;}
                     if(--pending[0]==0){
                         if(rows.isEmpty()){dialog.dismiss();openWeb(lists.isEmpty()?group.url:lists.get(0),group.title);return;}
-                        status.setText(rows.size()+" opções"+(found[0]<sources.size()?" · Lista parcial. Confira a fonte.":" · Escolha o episódio"));
+                        int dub=0,leg=0;
+                        for(EpisodeIndex.Row row:rows){if(row.lang.equals("Dublado"))dub++;if(row.lang.equals("Legendado"))leg++;}
+                        String total=dub+leg==rows.size()&&dub>0&&leg>0?leg+" legendados · "+dub+" dublados":rows.size()+" opções";
+                        status.setText(total+(found[0]<sources.size()?" · Lista parcial. Confira a fonte.":" · Escolha o episódio"));
                     }
                 });
             });
@@ -710,7 +713,7 @@ public class MainActivity extends Activity {
             if(w==2)importDialog();
             if(w==3)addDialog();
             if(w==4)local(LIBRARY);
-            if(w==5)new AlertDialog.Builder(this).setTitle(tv?"CineLivre TV 1.9":"CineLivre 1.9").setMessage(
+            if(w==5)new AlertDialog.Builder(this).setTitle(tv?"CineLivre TV 2.0":"CineLivre 2.0").setMessage(
                 "As capas e os títulos são lidos do Pobreflix e do Anitube. A reprodução web usa o player do site e depende dos servidores externos. Use apenas fontes que você tenha autorização para acessar.\n\nOs favoritos e o histórico ficam neste aparelho. Os exemplos de Minha lista são obras da Blender Foundation. Créditos em Detalhes.\n\nstudio.blender.org/films/\ncreativecommons.org/licenses/by/3.0/\n\nAnálise de HTML com jsoup, licença MIT.").setPositiveButton("OK",null).show();
         }).show();
     }

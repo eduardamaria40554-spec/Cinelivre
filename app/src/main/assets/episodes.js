@@ -3,7 +3,7 @@
  const topLevel=window===window.top;
  const state=window.__cl14={ended:false,missing:false,current:null,playUntil:0};
  const strip=s=>(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
- const frame=()=>Array.from(document.querySelectorAll('iframe[data-cl-target],.player-area iframe,.play iframe,.play-box-iframe iframe,.bd > iframe')).find(n=>n.offsetWidth>120&&n.offsetHeight>70)||Array.from(document.querySelectorAll('iframe')).filter(n=>!n.closest('aside,ins,.ad,.banner')&&n.offsetWidth>120&&n.offsetHeight>70).sort((a,b)=>b.offsetWidth*b.offsetHeight-a.offsetWidth*a.offsetHeight)[0];
+ const frame=()=>Array.from(document.querySelectorAll('iframe[data-cl-target],#player iframe.playerBgx,.player-area iframe,.play iframe,.play-box-iframe iframe,.bd > iframe')).find(n=>n.offsetWidth>120&&n.offsetHeight>70)||Array.from(document.querySelectorAll('iframe')).filter(n=>!n.closest('aside,ins,.ad,.banner')&&n.offsetWidth>120&&n.offsetHeight>70).sort((a,b)=>b.offsetWidth*b.offsetHeight-a.offsetWidth*a.offsetHeight)[0];
  function up(kind){
    if(topLevel){if(kind==='end')state.ended=true;if(kind==='miss')state.missing=true;}
    else parent.postMessage({cine14:kind},'*');
@@ -24,6 +24,7 @@
   const candidates = !window.top || window===window.top ? Array.from(document.querySelectorAll('.bd iframe,video,main iframe,article iframe,iframe')) : Array.from(document.querySelectorAll('.play iframe'));
   let best=null,score=-1;
   for(const n of candidates){
+    if(document.querySelector('#player iframe.playerBgx')&&!n.matches('#player iframe.playerBgx'))continue;
     if(document.querySelector('.player-area,.servers-list')&&!n.closest('.player-area'))continue;
     if(n.closest('ins,aside,nav,footer,header,[role="dialog"],.trailer,.banner,.related,.modal')) continue;
     const b=n.getBoundingClientRect(), s=getComputedStyle(n);
@@ -83,7 +84,7 @@
    return (q?Number(q[1]):0)+(/dublado/.test(label)?5:0)-(/camrip|telesync|com anuncios/.test(label)?3000:0);
  }
  function discover(){
-   const nodes=Array.from(document.querySelectorAll('.choose-player button,a.options[href^="#option-"],.servers-list .server:not(.locked):not(.skeleton):not(.disabled):not([aria-disabled=true]),button[data-server],.server-list button')).filter(n=>!n.disabled&&n.textContent.trim()&&!n.closest('ins,aside,.ad')).slice(0,20);
+   const nodes=Array.from(document.querySelectorAll('#player a.GTTabsLinks,.choose-player button,a.options[href^="#option-"],.servers-list .server:not(.locked):not(.skeleton):not(.disabled):not([aria-disabled=true]),button[data-server],.server-list button')).filter(n=>!n.disabled&&n.textContent.trim()&&!n.closest('ins,aside,.ad')).slice(0,20);
    if(nodes.length)items=nodes;
    return items;
  }
@@ -97,8 +98,8 @@
    selected=i;attempted.add(i);deadline=Date.now()+18000;done=false;started=false;
    const n=items[i];
    if(n.matches('.choose-player button')&&!n.offsetWidth)back();
-   if(n.matches('a.options,.servers-list .server'))document.querySelectorAll('[data-cl-target],[data-cl-full]').forEach(x=>{x.removeAttribute('data-cl-target');x.removeAttribute('data-cl-full')});
-   if(!n.matches('.selected,.active,[aria-selected=true]'))n.click();
+   if(n.matches('a.GTTabsLinks,a.options,.servers-list .server'))document.querySelectorAll('[data-cl-target],[data-cl-full]').forEach(x=>{x.removeAttribute('data-cl-target');x.removeAttribute('data-cl-full')});
+   if(!n.closest('.GTTabs_curr')&&!n.matches('.selected,.active,[aria-selected=true]'))n.click();
    publish();
    setTimeout(()=>{if(topLevel&&state.reframe)state.reframe();tick()},400);
  }
@@ -205,8 +206,8 @@
    const result=state.ended?1:state.missing?2:0;state.ended=false;state.missing=false;return result;
  };
  state.link=()=>{
-   if(/^[/][0-9]+[/]?$/.test(location.pathname)){
-     const a=Array.from(document.links).find(n=>n.origin===location.origin&&/^[/][0-9]+[/]?$/.test(n.pathname)&&n.pathname.split('/').join('')!==location.pathname.split('/').join('')&&!n.matches('.disabled,[aria-disabled=true]')&&(/proximo|navigate_next|next episode/.test(strip(n.textContent+' '+n.title+' '+n.getAttribute('aria-label')))||n.rel==='next'));
+   if(location.hostname==='allappinc.com'||/^[/][0-9]+[/]?$/.test(location.pathname)){
+     const a=Array.from(document.links).find(n=>(n.origin===location.origin||['https://www.anitube.biz','https://anitube.biz'].includes(n.origin))&&/^[/][0-9]+[/]?$/.test(n.pathname)&&n.pathname.split('/').join('')!==location.pathname.split('/').join('')&&!n.matches('.disabled,[aria-disabled=true]')&&(/proximo|navigate_next|next episode/.test(strip(n.textContent+' '+n.title+' '+n.getAttribute('aria-label')))||n.rel==='next'));
      return a?a.href:'';
    }
    if(location.pathname.startsWith('/episodios/online/')){
