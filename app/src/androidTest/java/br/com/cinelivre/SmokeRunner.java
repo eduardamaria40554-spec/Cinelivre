@@ -56,7 +56,7 @@ public final class SmokeRunner extends Instrumentation {
             waitForIdleSync();
             final AtomicInteger count=new AtomicInteger();
             final AtomicReference<MainActivity.Item> movie=new AtomicReference<>();
-            for(int k=0;k<32;k++){
+            for(int k=0;k<12;k++){
                 runOnMainSync(()->{
                     GridView g=findGrid(home.getWindow().getDecorView());
                     if(g==null)return;
@@ -90,6 +90,11 @@ public final class SmokeRunner extends Instrumentation {
                     if(home.grid.getAdapter().getItemId(0)!=AdapterView.INVALID_ROW_ID)throw new Exception("Empty grid selection");
                     if(home.recovery)throw new Exception("TV startup exception");
                     result.putString("empty","EMPTY_OK");
+                    home.baseSection="Filmes";home.year="";home.genre=0;
+                    home.applyPage(SiteCatalog.parse("<a class='block' href='/filmes/online/demo-101/'><div class='info'><h3>Os Vingadores</h3><p>2012</p></div></a>",SiteCatalog.MOVIES),false);
+                    home.applyPage(demo,false);home.setQuery("vingadores");home.localResults("vingadores");
+                    if(home.grid.getCount()!=1||!"Os Vingadores".equals(((MainActivity.Item)home.grid.getItemAtPosition(0)).title))throw new Exception("Search regression");
+                    result.putString("search","VINGADORES_OK");
                 }catch(Throwable e){failure.set(e);}
             });
             if(failure.get()!=null)throw failure.get();
@@ -145,16 +150,16 @@ public final class SmokeRunner extends Instrumentation {
             evaluate(web,"window.__cl14.command('select',0)");
             if(!eventually(web,"document.title==='720p'",3))throw new Exception("Override");
             result.putString("servers","AUTO_MANUAL_OK");
-            stage("anime");String first=SiteCatalog.ANIME+"episodio/demo-episodio-1/";
-            String second=SiteCatalog.ANIME+"episodio/demo-episodio-2/";
-            String third=SiteCatalog.ANIME+"episodio/demo-episodio-3/";
+            stage("anime");String first=SiteCatalog.ANIME+"870001";
+            String second=SiteCatalog.ANIME+"870002";
+            String third=SiteCatalog.ANIME+"870003";
             runOnMainSync(()->{
                 web.setWebViewClient(screen.new Pages(){
                     @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view,android.webkit.WebResourceRequest request){
                         String u=request.getUrl().toString();
                         if(u.equals(first)||u.equals(second)||u.equals(third)){
                             String link=u.equals(first)?second:u.equals(second)?third:"";
-                            String body=fixture.replace("muted loop","muted").replace("</body></html>",(link.isEmpty()?"":"<a href='"+link+"'>Proximo episodio</a>")+"</body></html>");
+                            String body=fixture.replace("muted loop","muted").replace("</body></html>",(link.isEmpty()?"":"<a href='"+link+"'>Próximo navigate_next</a>")+"</body></html>");
                             return new android.webkit.WebResourceResponse("text/html","UTF-8",new java.io.ByteArrayInputStream(body.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
                         }
                         return super.shouldInterceptRequest(view,request);

@@ -2,11 +2,11 @@ plugins { id 'com.android.application' }
 android {
     namespace 'br.com.cinelivre'
     compileSdk 35
-    defaultConfig { applicationId 'br.com.cinelivre.universal17'; minSdk 26; targetSdk 35; versionCode 8; versionName '1.7' }
+    defaultConfig { applicationId 'br.com.cinelivre.universal18'; minSdk 26; targetSdk 35; versionCode 9; versionName '1.8' }
     buildFeatures { buildConfig true }
     flavorDimensions "device"
     productFlavors {
-        universal { dimension "device"; resValue "string","app_name","CineLivre 1.7" }
+        universal { dimension "device"; resValue "string","app_name","CineLivre 1.8" }
     }
     packaging {
         resources.excludes.removeAll { it == "META-INF/LICENSE" || it == "META-INF/LICENSE.txt" }

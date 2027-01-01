@@ -205,6 +205,10 @@
    const result=state.ended?1:state.missing?2:0;state.ended=false;state.missing=false;return result;
  };
  state.link=()=>{
+   if(/^[/][0-9]+[/]?$/.test(location.pathname)){
+     const a=Array.from(document.links).find(n=>n.origin===location.origin&&/^[/][0-9]+[/]?$/.test(n.pathname)&&n.pathname.split('/').join('')!==location.pathname.split('/').join('')&&!n.matches('.disabled,[aria-disabled=true]')&&(/proximo|navigate_next|next episode/.test(strip(n.textContent+' '+n.title+' '+n.getAttribute('aria-label')))||n.rel==='next'));
+     return a?a.href:'';
+   }
    if(location.pathname.startsWith('/episodios/online/')){
      const next=Array.from(document.querySelectorAll('.controles a[href],a[rel=next]')).find(n=>n.origin===location.origin&&/^\/episodios\/online\/[^/]+\/?$/.test(n.pathname)&&n.pathname!==location.pathname&&!n.matches('.disabled,[aria-disabled=true]')&&(strip(n.textContent).startsWith('proximo')||n.rel==='next'));
      return next?next.href:'';

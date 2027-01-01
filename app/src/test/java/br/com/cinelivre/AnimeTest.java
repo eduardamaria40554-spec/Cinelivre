@@ -11,8 +11,16 @@ public class AnimeTest {
  @Test public void routing(){
     assertTrue(SiteCatalog.show(SiteCatalog.ANIME+"anime/demo/"));
     assertFalse(SiteCatalog.show(Anime.page(0)));
-    assertTrue(SiteCatalog.episode(SiteCatalog.ANIME+"episodio/demo-episodio-1/"));
-    assertFalse(SiteCatalog.owns("https://animesonlinecc.to.evil.example/"));
-    assertFalse(SiteCatalog.owns("http://animesonlinecc.to/"));
+    assertTrue(SiteCatalog.episode(SiteCatalog.ANIME+"870001"));
+    assertFalse(SiteCatalog.owns("https://anitube.biz.evil.example/"));
+    assertFalse(SiteCatalog.owns("http://anitube.biz/"));
+ }
+ @Test public void numericAnitube()throws Exception{
+    SourceImporter.Result page=SiteCatalog.parse("<a href='/234893'>Naruto Clássico (Legendado) – Todos os Episódios</a><a href='/701914'>Shingeki no Kyojin – Episódio 70</a>",SiteCatalog.ANIME);
+    assertEquals(2,page.entries.length());assertTrue(SiteCatalog.show(SiteCatalog.ANIME+"234893"));
+    assertTrue(SiteCatalog.episode(SiteCatalog.ANIME+"701914"));
+    assertTrue(SiteCatalog.match("Vingadores: Ultimato","  VINGADORES "));
+    assertTrue(SiteCatalog.match("Vingadores: Era de Ultron","ultron Vingadores"));
+    assertTrue(SiteCatalog.match("Naruto Clássico","naruto classico"));
  }
 }

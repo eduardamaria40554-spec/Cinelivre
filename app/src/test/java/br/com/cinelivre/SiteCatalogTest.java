@@ -47,7 +47,7 @@ public final class SiteCatalogTest {
         assertFalse(SiteCatalog.detail(SiteCatalog.MOVIES));
     }
     @Test public void paginationAndSearch()throws Exception{
-        assertEquals("https://www.pobreflixtv.poker/buscar/?q=a%C3%A7%C3%A3o+%26+mar",SiteCatalog.query(" ação & mar "));
+        assertEquals("https://www.pobreflixtv.poker/buscar/?q=acao+%26+mar",SiteCatalog.query(" ação & mar "));
         String html="<a class='page-link' href='/filmes/page/1/'>1</a><a class='page-link' href='/filmes/page/3/'>3</a>"+
             "<a href='/filmes/online/filme-do-dia/'>Filme do dia</a>";
         assertEquals(SiteCatalog.MOVIES+"page/3/",SiteCatalog.parse(html,SiteCatalog.MOVIES+"page/2/").next);

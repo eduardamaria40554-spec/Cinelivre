@@ -15,19 +15,35 @@ import java.util.regex.Pattern;
 
 /** Parser for visible public title cards. Players stay inside their original pages. */
 final class SiteCatalog {
-    static final String ANIME="https://animesonlinecc.to/";
-    static boolean anime(String url){return owns(url)&&URI.create(url).getHost().toLowerCase(Locale.ROOT).endsWith("animesonlinecc.to");}
-    static boolean show(String url){return owns(url)&&SourceImporter.pathOf(url).matches(anime(url)?"/anime/[^/]+/?":"/series/online/[^/]+/?");}
-    static boolean episode(String url){return owns(url)&&SourceImporter.pathOf(url).matches(anime(url)?"/episodio/[^/]+/?":"/episodios/online/[^/]+/?");}
-    static String brand(String u){return anime(u)?"Animes Online":"Pobreflix";}
+    static final String ANIME="https://www.anitube.biz/";
+    static boolean anime(String url){return owns(url)&&URI.create(url).getHost().toLowerCase(Locale.ROOT).endsWith("anitube.biz");}
+    static final java.util.Set<String> shows=java.util.concurrent.ConcurrentHashMap.newKeySet();
+    static boolean numeric(String url){return anime(url)&&SourceImporter.pathOf(url).matches("/[0-9]{1,12}/?");}
+    static void classify(String url,boolean list){
+        if(!numeric(url))return;
+        String id=SourceImporter.pathOf(url).replace("/","");
+        if(list)shows.add(id);else shows.remove(id);
+    }
+    static boolean show(String url){if(numeric(url))return shows.contains(SourceImporter.pathOf(url).replace("/",""));return owns(url)&&SourceImporter.pathOf(url).matches(anime(url)?"/anime/[^/]+/?":"/series/online/[^/]+/?");}
+    static boolean episode(String url){if(numeric(url))return !show(url);return owns(url)&&SourceImporter.pathOf(url).matches(anime(url)?"/episodio/[^/]+/?":"/episodios/online/[^/]+/?");}
+    static String brand(String u){return anime(u)?"Anitube":"Pobreflix";}
     static final String HOME = "https://www.pobreflixtv.poker/";
     static final String MOVIES = HOME + "filmes/";
     static final String SERIES = HOME + "series/";
     private static final Pattern DETAIL = Pattern.compile("^/(filmes|series|episodios)/online/[^/]+/?$", Pattern.CASE_INSENSITIVE);
     private static final Pattern PAGE = Pattern.compile("/page/(\\d+)(?:/|$)");
     private static final Pattern YEAR = Pattern.compile("\\b(?:19|20)\\d{2}\\b");
+    static String plain(String q){
+        return java.text.Normalizer.normalize(clean(q),java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+","");
+    }
+    static String fold(String q){return plain(q).toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+"," ").trim();}
+    static boolean match(String title,String q){
+        String t=fold(title);
+        for(String part:fold(q).split(" "))if(!t.contains(part))return false;
+        return true;
+    }
     static String query(String q) {
-        try {return HOME+"buscar/?q="+URLEncoder.encode(q.trim(),"UTF-8");}
+        try {return HOME+"buscar/?q="+URLEncoder.encode(plain(q),"UTF-8");}
         catch(Exception e){throw new IllegalArgumentException("Busca inválida");}
     }
     static boolean owns(String url) {
@@ -35,12 +51,12 @@ final class SiteCatalog {
             URI u = new URI(url);
             if(!"https".equalsIgnoreCase(u.getScheme()) || u.getUserInfo()!=null ||
                (u.getPort()!=-1 && u.getPort()!=443) || url.indexOf('\\')>=0) return false;
-            return "animesonlinecc.to".equalsIgnoreCase(u.getHost())||"www.animesonlinecc.to".equalsIgnoreCase(u.getHost())||"pobreflixtv.poker".equalsIgnoreCase(u.getHost()) || "www.pobreflixtv.poker".equalsIgnoreCase(u.getHost());
+            return "anitube.biz".equalsIgnoreCase(u.getHost())||"www.anitube.biz".equalsIgnoreCase(u.getHost())||"pobreflixtv.poker".equalsIgnoreCase(u.getHost()) || "www.pobreflixtv.poker".equalsIgnoreCase(u.getHost());
         } catch(Exception e){return false;}
     }
     static String fixInput(String s){
         String x=s.trim();
-        if(x.matches("(?i)^(www[.])?animesonlinecc[.]to([/?].*)?$"))x="https://"+x;
+        if(x.matches("(?i)^(www[.])?anitube[.]biz([/?].*)?$"))x="https://"+x;
         if(anime(x))return SourceImporter.pathOf(x).equals("/.")?ANIME:x;
         if(x.matches("(?i)^(www\\.)?pobreflixtv[.]poker([/?].*)?$"))x="https://"+x;
         if(owns(x)&&SourceImporter.pathOf(x).isEmpty()&&x.indexOf('?')<0)return HOME;
@@ -107,6 +123,7 @@ final class SiteCatalog {
         }
         int duplicates=0;
         if(!anime(base))doc.select("a.coolButton").remove();
+        else doc.select("nav,footer").remove();
         for(Element link:doc.select("a[href]")){
             String dest=SourceImporter.resolve(base,link.attr("href"));
             if(anime(base)&&!anime(dest)||!anime(base)&&anime(dest))continue;
@@ -115,14 +132,19 @@ final class SiteCatalog {
             dest=dest.split("[?#]",2)[0];
             String key=SourceImporter.pathOf(dest).replaceFirst("/$","");
             if(!seen.add(key)){duplicates++;continue;}
-            Element container=link.hasClass("block")?link:link.closest("article, .result-item, .post, .movie, .item, li");
+            Element container=(link.hasClass("block")||numeric(dest)&&!link.text().trim().isEmpty()&&link.selectFirst("img")!=null)?link:link.closest("article, .result-item, .post, .movie, .item, li");
             if(container==null)container=link;
             String title=text(container,".entry-title, h2, h3, .title");
+            if(numeric(dest)&&!link.text().trim().isEmpty())title=clean(link.text());
             if(title.isEmpty())title=clean(link.attr("title"));
             if(title.isEmpty())title=clean(link.text());
             Element image=container.selectFirst("img[alt]");
             if(title.isEmpty()&&image!=null)title=clean(image.attr("alt")).replaceFirst("(?i)^image\\s+","");
-            if(anime(base))title=title.replaceFirst("(?i) +todos os epis[oó]dios( online)?$","");
+            if(numeric(dest)){
+                String hint=fold(title+" "+link.attr("title"));
+                if(hint.contains("todos os episodios")||hint.contains("lista de episodios"))classify(dest,true);
+            }
+            if(anime(base))title=title.replaceFirst("(?i) *[–—-]? *todos os epis[oó]dios.*$","").replaceFirst("(?i) +todos os epis[oó]dios( online)?$","");
             items.put(card(dest,title,cover(container,base),text(container,".year, .date, time, .info p")));
             if(items.length()>=200)break;
         }

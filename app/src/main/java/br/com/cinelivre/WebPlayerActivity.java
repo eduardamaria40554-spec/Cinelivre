@@ -75,14 +75,14 @@ public final class WebPlayerActivity extends Activity {
         mode.setText(SiteCatalog.show(u)?"Episódios":focus?"Página":"Coletar");
     }
     private void listEpisodes(){
-        web.evaluateJavascript("JSON.stringify(Array.from(document.links).filter(a=>a.origin===location.origin&&(a.pathname.startsWith('/episodio/')||a.pathname.startsWith('/episodios/online/'))&&a.pathname.length>11&&a.textContent.trim()).slice(0,2500).map(a=>[a.href,(a.pathname.match(/-([0-9]+x[0-9]+)-/)?.[1]||'')+'  '+(a.querySelector('h3')||a).textContent.trim().slice(0,120)]))",v->{
+        web.evaluateJavascript("JSON.stringify(Array.from(document.links).filter(a=>a.origin===location.origin&&((/^[0-9]+$/.test(a.pathname.split('/').filter(Boolean).join('-'))&&/epis[oó]dio *[0-9]|^ *[0-9]+ *$|^ *ep[. ]*[0-9]/i.test(a.textContent+' '+a.title))||a.pathname.startsWith('/episodio/')||a.pathname.startsWith('/episodios/online/'))&&(a.textContent.trim()||a.title)).slice(0,2500).map(a=>[a.href,(a.pathname.match(/-([0-9]+x[0-9]+)-/)?.[1]||'')+'  '+((a.querySelector('h3')||a).textContent.trim()||a.title).slice(0,120)]))",v->{
             if(web==null||isFinishing())return;
             try{
                 org.json.JSONArray rows=new org.json.JSONArray((String)new JSONTokener(v).nextValue());
                 java.util.LinkedHashMap<String,String> map=new java.util.LinkedHashMap<>();
                 for(int i=0;i<rows.length();i++){
                     org.json.JSONArray pair=rows.getJSONArray(i);
-                    String url=pair.getString(0);if(SiteCatalog.episode(url))map.put(url,pair.getString(1));
+                    String url=pair.getString(0);if(SiteCatalog.numeric(url))SiteCatalog.classify(url,false);if(SiteCatalog.episode(url))map.put(url,pair.getString(1));
                 }
                 if(map.isEmpty()){notifyUser("Selecione o episódio na página.");return;}
                 String[] links=map.keySet().toArray(new String[0]);
@@ -101,6 +101,7 @@ public final class WebPlayerActivity extends Activity {
                 if(web==null||!old.equals(active))return;
                 try{
                     String u=(String)new JSONTokener(v).nextValue();
+                    if(SiteCatalog.numeric(u))SiteCatalog.classify(u,false);
                     if(SiteCatalog.episode(u)&&SiteCatalog.anime(u)==SiteCatalog.anime(old)&&!u.equals(old)){starting=true;load(u);return;}
                 }catch(Exception ignored){}
                 notifyUser("Não encontrei outro episódio nesta página.");
@@ -263,7 +264,7 @@ public final class WebPlayerActivity extends Activity {
             }
         }
         root.requestApplyInsets();
-        if(web!=null)web.post(()->{if(web!=null){web.requestLayout();fit();if(focus&&custom==null)locate(navigation,0);}});
+        if(web!=null)web.post(()->{if(web!=null){web.requestLayout();fit();if(focus&&custom==null&&!SiteCatalog.numeric(active))locate(navigation,0);}});
         if(Build.VERSION.SDK_INT>=30)return;
         getWindow().getDecorView().setSystemUiVisibility(full?
                 View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|
@@ -358,7 +359,7 @@ public final class WebPlayerActivity extends Activity {
             v.evaluateJavascript(episodes,null);
             v.evaluateJavascript("window.__cl14&&window.__cl14.start("+filterOn+")",null);
         }
-        @Override public void onPageCommitVisible(WebView v,String url){ layoutPage(v); }
+        @Override public void onPageCommitVisible(WebView v,String url){ if(!SiteCatalog.numeric(url))layoutPage(v); }
         @Override public void onPageFinished(WebView v,String url){
             if(web==null||failed||!SiteCatalog.owns(v.getUrl()))return;
             progress.setVisibility(View.GONE);
@@ -371,6 +372,15 @@ public final class WebPlayerActivity extends Activity {
                     if("true".equals(ok))notifyUser("Filtro aplicado. Toque em Coletar após carregar os títulos.");
                     else notifyUser("Gênero indisponível nesta seção.");
                 });
+            }
+            if(SiteCatalog.numeric(active)&&!userPage){
+                final String page=active;
+                v.evaluateJavascript("(()=>{let links=[...document.links].filter(a=>a.origin===location.origin&&/^[/][0-9]+[/]?$/.test(a.pathname));return /todos os epis[oó]dios|lista de epis[oó]dios/i.test(document.title)||(links.filter(a=>/epis[oó]dio *[0-9]/i.test(a.textContent)).length>=2&&!document.querySelector('video')&&!links.some(a=>/navigate_next|pr[oó]ximo/i.test(a.textContent)))})()",ans->{
+                    if(web==null||!page.equals(active)||userPage)return;
+                    boolean list="true".equals(ans);SiteCatalog.classify(page,list);
+                    focus=wide=!list;buttons(page);fullscreen();
+                    if(list){navigation++;userPage=true;listEpisodes();}else layoutPage(v);
+                });return;
             }
             if(playable(active)&&!userPage){
                 v.evaluateJavascript(episodes,null);

@@ -37,11 +37,13 @@ if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" != "1" 
 adb shell input keyevent 82
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
+adb shell svc wifi disable || true
+adb shell cmd connectivity airplane-mode enable || true
 adb install -r app-debug.apk
 if [[ "${TV_SYSTEM:-}" == 'true' ]]; then
   adb shell getprop ro.build.version.release
   adb shell pm list features | grep -Ei 'leanback|television'
-  pkg=br.com.cinelivre.universal17
+  pkg=br.com.cinelivre.universal18
   trap 'adb logcat -d -s AndroidRuntime:E CineLivre:E | tail -70; adb emu kill || true' EXIT
   adb shell input keyevent KEYCODE_WAKEUP
   adb shell wm dismiss-keyguard || true

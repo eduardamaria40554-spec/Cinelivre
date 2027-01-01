@@ -1,6 +1,8 @@
-# CineLivre 1.7
+# CineLivre 1.8
 
-Pobreflix para filmes e séries e Animes Online para animes. Use Próximo episódio dentro do player ou a seta para cima na TV. Para gênero no Pobreflix, aguarde a lista e toque em Coletar.
+A pesquisa por título usa o catálogo carregado, os favoritos e os resultados online. Ao digitar, os filtros de gênero e ano são limpos. A aba Início consulta ambas as fontes.
+
+Pobreflix para filmes e séries e Anitube para animes. Use Próximo episódio dentro do player ou a seta para cima na TV. Para gênero no Pobreflix, aguarde a lista e toque em Coletar.
 
 Um único APK para Android 8 ou superior. A interface usa o modo de TV do Android, a presença de Leanback e o tipo de controle. No celular o vídeo abre na horizontal. Atualize o WebView para suporte a quadros de terceiros.
 

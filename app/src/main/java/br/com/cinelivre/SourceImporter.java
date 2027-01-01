@@ -34,7 +34,7 @@ final class SourceImporter {
         return new Result(format,new JSONArray().put(entry(u,title)),0);
     }
     static String htmlError(){
-        return "Este site HTML não é compatível. Cole o endereço do Pobreflix ou Animes Online ou um link direto de catálogo ou vídeo.";
+        return "Este site HTML não é compatível. Cole o endereço do Pobreflix ou Anitube ou um link direto de catálogo ou vídeo.";
     }
     static Result fetch(String source,String title)throws Exception {
         if(!valid(source))throw new IOException("O endereço precisa ser HTTPS válido.");

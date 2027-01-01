@@ -64,13 +64,13 @@ public class MainActivity extends Activity {
         android.util.Log.e("CineLivre","TV startup",failure);
         recovery=true;ticket++;
         LinearLayout box=vertical();box.setGravity(Gravity.CENTER);box.setBackgroundColor(BG);
-        box.addView(text("CineLivre TV 1.7",26,FG,true));gap(box,10);
+        box.addView(text("CineLivre TV 1.8",26,FG,true));gap(box,10);
         box.addView(text("O catálogo não iniciou. Você pode abrir uma fonte diretamente.",16,FG,false));
         box.addView(text("TV-01 • "+failure.getClass().getSimpleName()+" • Android "+Build.VERSION.RELEASE,15,MUTED,false));
         gap(box,14);
         Button retry=button("Tentar novamente",this::recreate);box.addView(retry);
         box.addView(button("Pobreflix",()->openWeb(SiteCatalog.HOME,"Pobreflix")));
-        box.addView(button("Animes Online",()->openWeb(SiteCatalog.ANIME,"Animes Online")));
+        box.addView(button("Anitube",()->openWeb(SiteCatalog.ANIME,"Anitube")));
         setContentView(box);retry.requestFocus();
     }
     int dp(float n){return (int)(getResources().getDisplayMetrics().density*n+.5f);}
@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
     private LinearLayout notice;
     private ProgressBar loading;
     private boolean online=true,quiet=false,busy=false;
-    int ticket=0;
+    volatile int ticket=0;
     String pageUrl=SiteCatalog.HOME,moreUrl="",retryUrl="",lastQuery="",baseSection="Início";
     private final Runnable sendSearch=()->submitSearch();
     private static final int SITE=80;
@@ -297,22 +297,116 @@ public class MainActivity extends Activity {
         else local(tab);
     }
     void refresh(){
-        if(online)loadPage(pageUrl,false);
+        if(online&&!lastQuery.isEmpty())lookupTitles(lastQuery);else if(online)loadPage(pageUrl,false);
         else refreshLocal();
+    }
+    private final LinkedHashMap<String,Item> index=new LinkedHashMap<>();
+    private final ExecutorService lookup=Executors.newFixedThreadPool(2);
+    private android.webkit.WebView resultsView;
+    private void closeResults(){
+        if(resultsView!=null){android.webkit.WebView old=resultsView;resultsView=null;old.stopLoading();old.destroy();}
+    }
+    private void rememberTitles(Collection<Item> list){
+        for(Item it:list)if(SiteCatalog.detail(it.url))index.put(it.url,it);
+        while(index.size()>900)index.remove(index.keySet().iterator().next());
+    }
+    void localResults(String q){
+        rememberTitles(current);
+        rememberTitles(readItems("front"));rememberTitles(readItems("stars"));rememberTitles(readItems("recent"));
+        current.clear();
+        for(Item it:index.values()){
+            if(animeTab()&&!SiteCatalog.anime(it.url))continue;
+            if(!animeTab()&&!baseSection.equals("Início")&&SiteCatalog.anime(it.url))continue;
+            if(Genres.matches(baseSection,it.url,it.year,"")&&SiteCatalog.match(it.title,q))current.add(it);
+        }
+        current.sort(Comparator.comparingInt(t->SiteCatalog.fold(t.title).startsWith(SiteCatalog.fold(q))?0:1));
+        render();
+    }
+    private void lookupTitles(String q){
+        int id=++ticket;closeResults();
+        genre=0;year="";paintTabs();busy=true;loading.setVisibility(View.VISIBLE);moreUrl="";
+        String movie=SiteCatalog.query(q),anime=SiteCatalog.ANIME+"?s="+Uri.encode(q);
+        pageUrl=retryUrl=animeTab()?anime:movie;
+        localResults(q);firstCard();
+        String[] urls=baseSection.equals("Início")?new String[]{movie,anime}:new String[]{pageUrl};
+        int[] pending={urls.length},failures={0};
+        for(String url:urls)lookup.execute(()->{
+            if(id!=ticket)return;
+            SourceImporter.Result found=null;boolean dynamic=false;
+            try{found=SourceImporter.fetch(url,"");dynamic=found.entries.length()==0;}
+            catch(Exception ex){dynamic=ex.getMessage()!=null&&ex.getMessage().contains("Coletar");}
+            final SourceImporter.Result result=found;final boolean needsPage=dynamic;
+            runOnUiThread(()->{
+                if(id!=ticket||isDestroyed()||isFinishing())return;
+                Runnable complete=()->{
+                    if(id!=ticket)return;
+                    if(--pending[0]==0){busy=false;loading.setVisibility(View.INVISIBLE);}
+                    localResults(q);
+                    if(!busy&&visible.isEmpty()&&failures[0]>0){
+                        message.setText("Não foi possível consultar todo o catálogo. Tente de novo ou abra a busca no site.");
+                        tryAgain.setVisibility(View.VISIBLE);tryAgain.setOnClickListener(v->lookupTitles(q));
+                    }
+                };
+                if(result!=null){
+                    rememberTitles(decode(result.entries));
+                    if(!result.next.isEmpty()&&(moreUrl.isEmpty()||!SiteCatalog.anime(url)))moreUrl=result.next;
+                }
+                if(needsPage&&!SiteCatalog.anime(url)){
+                    renderSearch(url,id,ok->{if(!ok)failures[0]++;complete.run();});
+                }else{if(result==null)failures[0]++;complete.run();}
+            });
+        });
+    }
+    private void renderSearch(String url,int id,java.util.function.Consumer<Boolean> end){
+        try{
+            final android.webkit.WebView v=resultsView=new android.webkit.WebView(this);
+            android.webkit.WebSettings cfg=v.getSettings();
+            cfg.setAllowFileAccess(false);cfg.setAllowContentAccess(false);cfg.setGeolocationEnabled(false);
+            cfg.setJavaScriptEnabled(true);cfg.setDomStorageEnabled(true);cfg.setSupportMultipleWindows(true);
+            cfg.setMediaPlaybackRequiresUserGesture(true);cfg.setBlockNetworkImage(true);
+            cfg.setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+            StringBuilder b=new StringBuilder();
+            try(BufferedReader reader=new BufferedReader(new InputStreamReader(getAssets().open("collect.js"),"UTF-8"))){
+                String l;while((l=reader.readLine())!=null)b.append(l).append('\n');
+            }
+            v.setWebViewClient(new android.webkit.WebViewClient(){
+                public boolean shouldOverrideUrlLoading(android.webkit.WebView view,android.webkit.WebResourceRequest req){
+                    return !req.isForMainFrame()||!req.getUrl().toString().startsWith(SiteCatalog.HOME+"buscar/");
+                }
+                public android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView view,android.webkit.WebResourceRequest req){
+                    if(SiteCatalog.owns(req.getUrl().toString())&&!SiteCatalog.anime(req.getUrl().toString()))return null;
+                    return new android.webkit.WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));
+                }
+            });
+            v.loadUrl(url);
+            Runnable probe=()->{
+                if(v!=resultsView||ticket!=id)return;
+                v.evaluateJavascript(b.toString(),raw->{
+                    if(v!=resultsView||ticket!=id)return;
+                    try{
+                        String html=(String)new JSONTokener(raw).nextValue();
+                        SourceImporter.Result r=SiteCatalog.parse(html,url);
+                        if(r.entries.length()>0){rememberTitles(decode(r.entries));closeResults();end.accept(true);}
+                    }catch(Exception ignored){}
+                });
+            };
+            for(int delay:new int[]{850,2000,4000,7000})handler.postDelayed(probe,delay);
+            handler.postDelayed(()->{if(resultsView==v){closeResults();if(ticket==id)end.accept(false);}},8500);
+        }catch(Exception|LinkageError err){closeResults();end.accept(false);}
     }
     void submitSearch(){
         String q=search.getText().toString().trim();
         if(!online){render();return;}
-        if(genre!=0){lastQuery=q;render();firstCard();return;}
+        if(!q.isEmpty()){if(q.equals(lastQuery)&&busy)return;lastQuery=q;filter="Busca";lookupTitles(q);return;}
         if(q.equals(lastQuery)&&!current.isEmpty())return;
         lastQuery=q;
         filter=q.isEmpty()?baseSection:"Busca";paintTabs();
-        loadPage(q.isEmpty()?address(baseSection):animeTab()?SiteCatalog.query(q).replace(SiteCatalog.HOME+"buscar/?q=",SiteCatalog.ANIME+"?s=").replace(SiteCatalog.HOME,SiteCatalog.ANIME):SiteCatalog.query(q),false);
+        loadPage(address(baseSection),false);
     }
     void openCatalog(String url,String tab){
         if(!online)current.clear();
         online=true;filter=tab;baseSection=tab;lastQuery="";setQuery("");paintTabs();
-        search.setHint(genre==0?(animeTab()?"Buscar animes":tab.equals("Início")?"Buscar nas duas fontes":"Buscar filmes e séries"):"Buscar nos títulos carregados");loadPage(url,false);
+        search.setHint(genre==0?(animeTab()?"Buscar animes":tab.equals("Início")?"Buscar nas duas fontes":"Buscar filmes e séries"):"Buscar no catálogo inteiro");loadPage(url,false);
     }
     void local(String name){
         ticket++;busy=false;online=false;filter=name;moreUrl="";setQuery("");paintTabs();
@@ -373,7 +467,7 @@ public class MainActivity extends Activity {
     }
     void loadPage(String url,boolean append){
         if(!SiteCatalog.owns(url))return;
-        int id=++ticket;
+        int id=++ticket;closeResults();
         if(!append&&genre>0&&!animeTab()&&!SiteCatalog.anime(url)){busy=false;loading.setVisibility(View.GONE);pageUrl=retryUrl=url;openWeb(url,Genres.names[genre]);return;}
         if(!append&&baseSection.equals("Início")&&genre==0&&(url.equals(SiteCatalog.HOME)||url.startsWith(SiteCatalog.HOME+"buscar/?q="))){
             combined(url,id);return;
@@ -420,11 +514,12 @@ public class MainActivity extends Activity {
         if(grid!=null&&!visible.isEmpty()&&grid.getCount()>0)grid.setSelection(0);
     }
     void render(){
+        if(online&&lastQuery.isEmpty())rememberTitles(current);
         visible.clear();String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
         for(Item m:current){
             if(online&&animeTab()&&!SiteCatalog.anime(m.url))continue;
             if(online&&!Genres.matches(baseSection,m.url,m.year,year))continue;
-            if((online&&genre==0)||q.isEmpty()||(m.label()+" "+m.description).toLowerCase(Locale.ROOT).contains(q))visible.add(m);
+            if(q.isEmpty()||SiteCatalog.match(online?m.title:m.label()+" "+m.description,q))visible.add(m);
         }
         section.setText((online?lastQuery.isEmpty()?genre==0?baseSection:categories()[genre]:"Resultados":filter)+(busy?"  ·  Carregando…":"  ·  "+visible.size()));
         notice.setVisibility(View.GONE);
@@ -526,7 +621,7 @@ public class MainActivity extends Activity {
     }
     void sources(){
         new AlertDialog.Builder(this).setTitle("Fontes e reprodução").setItems(new String[]{
-            "Atualizar as duas fontes","Abrir site no app","Importar endereço","Adicionar vídeo ou episódio","Minha lista","Sobre o CineLivre","Pobreflix","Animes Online","Avanço automático • "+(prefs.getBoolean("auto",true)?"ativado":"desativado")
+            "Atualizar as duas fontes","Abrir site no app","Importar endereço","Adicionar vídeo ou episódio","Minha lista","Sobre o CineLivre","Pobreflix","Anitube","Avanço automático • "+(prefs.getBoolean("auto",true)?"ativado":"desativado")
         },(d,w)->{
             if(w==0)select("Início");
             if(w==6)openWeb(SiteCatalog.HOME,"Pobreflix");
@@ -536,8 +631,8 @@ public class MainActivity extends Activity {
             if(w==2)importDialog();
             if(w==3)addDialog();
             if(w==4)local(LIBRARY);
-            if(w==5)new AlertDialog.Builder(this).setTitle(tv?"CineLivre TV 1.7":"CineLivre 1.7").setMessage(
-                "As capas e os títulos são lidos do Pobreflix e do Animes Online. A reprodução web usa o player do site e depende dos servidores externos. Use apenas fontes que você tenha autorização para acessar.\n\nOs favoritos e o histórico ficam neste aparelho. Os exemplos de Minha lista são obras da Blender Foundation. Créditos em Detalhes.\n\nstudio.blender.org/films/\ncreativecommons.org/licenses/by/3.0/\n\nAnálise de HTML com jsoup, licença MIT.").setPositiveButton("OK",null).show();
+            if(w==5)new AlertDialog.Builder(this).setTitle(tv?"CineLivre TV 1.8":"CineLivre 1.8").setMessage(
+                "As capas e os títulos são lidos do Pobreflix e do Anitube. A reprodução web usa o player do site e depende dos servidores externos. Use apenas fontes que você tenha autorização para acessar.\n\nOs favoritos e o histórico ficam neste aparelho. Os exemplos de Minha lista são obras da Blender Foundation. Créditos em Detalhes.\n\nstudio.blender.org/films/\ncreativecommons.org/licenses/by/3.0/\n\nAnálise de HTML com jsoup, licença MIT.").setPositiveButton("OK",null).show();
         }).show();
     }
     EditText field(LinearLayout l,String hint){EditText e=new EditText(this);e.setHint(hint);e.setSingleLine(true);l.addView(e);return e;}
@@ -550,7 +645,7 @@ public class MainActivity extends Activity {
     void importDialog(){
         if(importing){toast("Já existe uma importação em andamento.");return;}
         LinearLayout l=vertical();l.setPadding(dp(20),dp(8),dp(20),dp(8));
-        addText(l,"Cole a página do Pobreflix, do Animes Online ou um link HTTPS de JSON, M3U, M3U8 ou MP4.",14,MUTED,false);
+        addText(l,"Cole a página do Pobreflix, do Anitube ou um link HTTPS de JSON, M3U, M3U8 ou MP4.",14,MUTED,false);
         EditText url=field(l,"https://www.pobreflixtv.poker/");url.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
         EditText title=field(l,"Título (opcional, para um vídeo)");
         CheckBox agree=new CheckBox(this);agree.setText("Tenho autorização para acessar esta fonte.");l.addView(agree);
@@ -580,7 +675,7 @@ public class MainActivity extends Activity {
     void leavePlayer(){savePosition();if(video!=null)video.stopPlayback();video=null;playing=null;ready=false;if(!tv)setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);setContentView(root);render();}
     @Override protected void onPause(){savePosition();if(video!=null&&video.isPlaying())video.pause();super.onPause();}
     @Override protected void onDestroy(){
-        ticket++;handler.removeCallbacksAndMessages(null);posters.close();net.shutdownNow();savePosition();
+        ticket++;closeResults();lookup.shutdownNow();handler.removeCallbacksAndMessages(null);posters.close();net.shutdownNow();savePosition();
         if(video!=null)video.stopPlayback();super.onDestroy();
     }
     @Override public void onBackPressed(){

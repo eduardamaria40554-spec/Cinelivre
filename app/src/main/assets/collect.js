@@ -7,7 +7,7 @@
     for(const a of document.querySelectorAll('a[href]')){
         const href=a.href;
         if(href.length>2400)continue;
-        if(/^\/((filmes|series|episodios)\/online|anime|episodio)\/[^/]+\/?$/i.test(a.pathname)){
+        if(/^[/][0-9]+[/]?$/.test(a.pathname)||/^\/((filmes|series|episodios)\/online|anime|episodio)\/[^/]+\/?$/i.test(a.pathname)){
             if(count++>=180)break;
             if(a.matches('.coolButton'))continue;
             const card=a.matches('.block')?a:a.closest('article,.result-item,.post,.movie,.item,li')||a;
