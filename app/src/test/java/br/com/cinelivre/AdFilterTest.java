@@ -12,7 +12,7 @@ public class AdFilterTest {
    assertEquals(0,AdFilter.rule("https://ads.example.org/film",true));
    assertEquals(0,AdFilter.rule("https://video.example/stream/clip.m3u8?ref=ads.example",false));
    assertEquals(0,AdFilter.rule("https://notdoubleclick.net/clip.ts",false));
-   assertEquals(0,AdFilter.rule("https://gofilmes.skin/filme/assistir-grandes-aventuras/",false));
+   assertEquals(0,AdFilter.rule("https://www.pobreflixtv.poker/filmes/online/assistir-grandes-aventuras/",false));
    assertEquals(0,AdFilter.rule("https://animesonlinecc.to/episodio/demo-episodio-1/",false));
  }
 }

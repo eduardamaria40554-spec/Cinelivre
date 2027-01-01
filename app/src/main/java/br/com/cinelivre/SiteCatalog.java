@@ -17,17 +17,17 @@ import java.util.regex.Pattern;
 final class SiteCatalog {
     static final String ANIME="https://animesonlinecc.to/";
     static boolean anime(String url){return owns(url)&&URI.create(url).getHost().toLowerCase(Locale.ROOT).endsWith("animesonlinecc.to");}
-    static boolean show(String url){return anime(url)&&SourceImporter.pathOf(url).matches("/anime/[^/]+/?");}
-    static boolean episode(String url){return anime(url)&&SourceImporter.pathOf(url).matches("/episodio/[^/]+/?");}
-    static String brand(String u){return anime(u)?"Animes Online":"GoFilmes";}
-    static final String HOME = "https://gofilmes.skin/";
+    static boolean show(String url){return owns(url)&&SourceImporter.pathOf(url).matches(anime(url)?"/anime/[^/]+/?":"/series/online/[^/]+/?");}
+    static boolean episode(String url){return owns(url)&&SourceImporter.pathOf(url).matches(anime(url)?"/episodio/[^/]+/?":"/episodios/online/[^/]+/?");}
+    static String brand(String u){return anime(u)?"Animes Online":"Pobreflix";}
+    static final String HOME = "https://www.pobreflixtv.poker/";
     static final String MOVIES = HOME + "filmes/";
     static final String SERIES = HOME + "series/";
-    private static final Pattern DETAIL = Pattern.compile("^/(filme|serie)/[^/]+/?$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern DETAIL = Pattern.compile("^/(filmes|series|episodios)/online/[^/]+/?$", Pattern.CASE_INSENSITIVE);
     private static final Pattern PAGE = Pattern.compile("/page/(\\d+)(?:/|$)");
     private static final Pattern YEAR = Pattern.compile("\\b(?:19|20)\\d{2}\\b");
     static String query(String q) {
-        try {return HOME+"?s="+URLEncoder.encode(q.trim(),"UTF-8");}
+        try {return HOME+"buscar/?q="+URLEncoder.encode(q.trim(),"UTF-8");}
         catch(Exception e){throw new IllegalArgumentException("Busca inválida");}
     }
     static boolean owns(String url) {
@@ -35,25 +35,26 @@ final class SiteCatalog {
             URI u = new URI(url);
             if(!"https".equalsIgnoreCase(u.getScheme()) || u.getUserInfo()!=null ||
                (u.getPort()!=-1 && u.getPort()!=443) || url.indexOf('\\')>=0) return false;
-            return "animesonlinecc.to".equalsIgnoreCase(u.getHost())||"www.animesonlinecc.to".equalsIgnoreCase(u.getHost())||"gofilmes.skin".equalsIgnoreCase(u.getHost()) || "www.gofilmes.skin".equalsIgnoreCase(u.getHost());
+            return "animesonlinecc.to".equalsIgnoreCase(u.getHost())||"www.animesonlinecc.to".equalsIgnoreCase(u.getHost())||"pobreflixtv.poker".equalsIgnoreCase(u.getHost()) || "www.pobreflixtv.poker".equalsIgnoreCase(u.getHost());
         } catch(Exception e){return false;}
     }
     static String fixInput(String s){
         String x=s.trim();
         if(x.matches("(?i)^(www[.])?animesonlinecc[.]to([/?].*)?$"))x="https://"+x;
         if(anime(x))return SourceImporter.pathOf(x).equals("/.")?ANIME:x;
-        if(x.matches("(?i)^(www\\.)?gofilmes\\.skin([/?].*)?$"))x="https://"+x;
+        if(x.matches("(?i)^(www\\.)?pobreflixtv[.]poker([/?].*)?$"))x="https://"+x;
         if(owns(x)&&SourceImporter.pathOf(x).isEmpty()&&x.indexOf('?')<0)return HOME;
         return x;
     }
     static boolean detail(String url){return anime(url)?show(url)||episode(url):owns(url)&&DETAIL.matcher(SourceImporter.pathOf(url)).matches();}
-    static boolean series(String url){return anime(url)?detail(url):detail(url)&&SourceImporter.pathOf(url).startsWith("/serie/");}
+    static boolean series(String url){return anime(url)?detail(url):show(url)||episode(url);}
     static String clean(String value) {return value.replaceAll("\\s+"," ").trim();}
     static String limited(String s,int count){return s.length()<=count?s:s.substring(0,count);}
     static String label(String url){
         String path = SourceImporter.pathOf(url).replaceFirst("/$","");
+        if(!anime(url))path=path.replaceFirst("-(dublado|legendado|dual)-[0-9]+$","");
         String s=path.substring(path.lastIndexOf('/')+1).replaceFirst("^assistir-","").replaceFirst("-online$","").replace('-',' ').trim();
-        if(s.isEmpty())return "GoFilmes";
+        if(s.isEmpty())return "Pobreflix";
         return s.substring(0,1).toUpperCase(Locale.ROOT)+s.substring(1);
     }
     static String safeCover(String base,String value){
@@ -93,7 +94,7 @@ final class SiteCatalog {
         return 1;
     }
     static SourceImporter.Result parse(String html,String base)throws Exception{
-        if(!owns(base))throw new IOException("Este site HTML não é compatível. Use o endereço do GoFilmes ou uma fonte de vídeo direta.");
+        if(!owns(base))throw new IOException("Este site HTML não é compatível. Use o endereço do Pobreflix ou uma fonte de vídeo direta.");
         Document doc=Jsoup.parse(html,base);
         boolean hasShows=anime(base)&&doc.selectFirst("article a[href*=\"anime/\"]")!=null;
         JSONArray items=new JSONArray();
@@ -105,6 +106,7 @@ final class SiteCatalog {
             return new SourceImporter.Result(brand(base),items,0,"",base);
         }
         int duplicates=0;
+        if(!anime(base))doc.select("a.coolButton").remove();
         for(Element link:doc.select("a[href]")){
             String dest=SourceImporter.resolve(base,link.attr("href"));
             if(anime(base)&&!anime(dest)||!anime(base)&&anime(dest))continue;
@@ -113,7 +115,7 @@ final class SiteCatalog {
             dest=dest.split("[?#]",2)[0];
             String key=SourceImporter.pathOf(dest).replaceFirst("/$","");
             if(!seen.add(key)){duplicates++;continue;}
-            Element container=link.closest("article, .result-item, .post, .movie, .item, li");
+            Element container=link.hasClass("block")?link:link.closest("article, .result-item, .post, .movie, .item, li");
             if(container==null)container=link;
             String title=text(container,".entry-title, h2, h3, .title");
             if(title.isEmpty())title=clean(link.attr("title"));
@@ -121,18 +123,18 @@ final class SiteCatalog {
             Element image=container.selectFirst("img[alt]");
             if(title.isEmpty()&&image!=null)title=clean(image.attr("alt")).replaceFirst("(?i)^image\\s+","");
             if(anime(base))title=title.replaceFirst("(?i) +todos os epis[oó]dios( online)?$","");
-            items.put(card(dest,title,cover(container,base),text(container,".year, .date, time")));
+            items.put(card(dest,title,cover(container,base),text(container,".year, .date, time, .info p")));
             if(items.length()>=200)break;
         }
         String next="";
         for(Element link:doc.select("a[href]")){
             String dest=SourceImporter.resolve(base,link.attr("href"));
-            if(!owns(dest)||dest.equals(base)||detail(dest))continue;
+            if(!owns(dest)||anime(dest)!=anime(base)||dest.equals(base)||detail(dest))continue;
             String txt=link.text().trim().toLowerCase(Locale.ROOT);
             if(link.hasClass("arrow_pag")&&page(dest)==page(base)+1||link.attr("rel").equalsIgnoreCase("next")||link.hasClass("next")||txt.equals("próximo")||txt.equals("próxima")||txt.equals("proximo")||txt.equals("next")){
                 next=dest;break;
             }
-            if(next.isEmpty()&&page(dest)==page(base)+1&&(anime(base)||link.hasClass("page-link")))next=dest;
+            if(next.isEmpty()&&page(dest)==page(base)+1&&(anime(base)||link.hasClass("page-link")||link.hasAttr("data-page")))next=dest;
         }
         if(items.length()==0){
             String t=doc.text().toLowerCase(Locale.ROOT);

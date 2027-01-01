@@ -2,10 +2,11 @@
   const candidates = Array.from(document.querySelectorAll('.bd iframe,video,main iframe,article iframe,iframe'));
   let best=null,score=-1;
   for(const n of candidates){
+    if(document.querySelector('.player-area,.servers-list')&&!n.closest('.player-area'))continue;
     if(n.closest('ins,aside,nav,footer,header,[role="dialog"],.trailer,.banner,.related,.modal')) continue;
     const b=n.getBoundingClientRect(), s=getComputedStyle(n);
     if(b.width<Math.min(145,innerWidth*.45)||b.height<80||s.display==='none'||s.visibility==='hidden') continue;
-    const a=(n.matches('.bd > iframe,.play-box-iframe iframe,video')?1e8:0)+b.width*b.height;
+    const a=(n.matches('.player-area iframe,.bd > iframe,.play-box-iframe iframe,video')?1e8:0)+b.width*b.height;
     if(a>score){score=a;best=n;}
   }
   if(!best)return false;

@@ -69,14 +69,14 @@ public final class SmokeRunner extends Instrumentation {
             if(movie.get()!=null&&!SiteCatalog.detail(movie.get().url))throw new Exception("No site card");
             if(count.get()==0){
                 runOnMainSync(()->result.putString("network_status",diagnostics(home.getWindow().getDecorView())));
-                SourceImporter.Result fixture=SiteCatalog.parse("<article><h2>Exemplo</h2><a href='/filme/assistir-teste-online/'></a></article>",SiteCatalog.HOME);
+                SourceImporter.Result fixture=SiteCatalog.parse("<article><h2>Exemplo</h2><a href='/filmes/online/assistir-teste-online/'></a></article>",SiteCatalog.HOME);
                 runOnMainSync(()->home.applyPage(fixture,false));waitForIdleSync();
             }
             AtomicReference<Throwable> failure=new AtomicReference<>();
             runOnMainSync(()->{
                 try{
                     if(home.genreButton.getWidth()<1||home.yearButton.getWidth()<1)throw new Exception("Missing filter controls");
-                    String data="<article><h2>Um</h2><span class='year'>2024</span><a href='/filme/um/'></a></article><article><h2>Dois</h2><span class='year'>2026</span><a href='/serie/dois/'></a></article>";
+                    String data="<article><h2>Um</h2><span class='year'>2024</span><a href='/filmes/online/um/'></a></article><article><h2>Dois</h2><span class='year'>2026</span><a href='/series/online/dois/'></a></article>";
                     SourceImporter.Result demo=SiteCatalog.parse(data,SiteCatalog.MOVIES);
                     home.baseSection="Filmes";home.genre=1;home.year="2024";home.applyPage(demo,false);
                     if(home.grid.getCount()!=1||!((MainActivity.Item)home.grid.getItemAtPosition(0)).title.equals("Um"))throw new Exception("Film filter");
@@ -110,7 +110,7 @@ public final class SmokeRunner extends Instrumentation {
                 "srcdoc=\"<body style='margin:0;background:black'><video muted loop playsinline style='width:100vw;height:100vh' onclick='this.play()' src='data:video/webm;base64,"+CLIP+"'></video></body>\"></iframe></div></body></html>";
             runOnMainSync(()->{
                 web.stopLoading();
-                String url=SiteCatalog.HOME+"filme/assistir-teste-online/";
+                String url=SiteCatalog.HOME+"filmes/online/assistir-teste-online/";
                 web.setWebViewClient(screen.new Pages(){
                     @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view,android.webkit.WebResourceRequest request){
                         if(url.equals(request.getUrl().toString()))return new android.webkit.WebResourceResponse("text/html","UTF-8",new java.io.ByteArrayInputStream(fixture.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
@@ -175,26 +175,28 @@ public final class SmokeRunner extends Instrumentation {
             result.putString("manual","NEXT_OK");
             if(!eventually(web,"location.href==='"+third+"'",18))throw new Exception("Auto next failed "+evaluate(web,"[location.href,("+probe+")?.currentTime,("+probe+")?.ended,("+probe+")?.paused]"));
             result.putString("automatic","AUTO_OK");
-            String show=SiteCatalog.HOME+"serie/assistir-demo-online/";
-            String inner="https://player.example.test/serie";
+            String show=SiteCatalog.HOME+"episodios/online/demo-1x1-dublado-101/";
+            String next=SiteCatalog.HOME+"episodios/online/demo-1x2-dublado-102/";
+            String last=SiteCatalog.HOME+"episodios/online/demo-1x3-dublado-103/";
             runOnMainSync(()->{
                 web.setWebViewClient(screen.new Pages(){
                     @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view,android.webkit.WebResourceRequest request){
                         String u=request.getUrl().toString();
-                        if(u.equals(show)||u.equals(inner)){
-                            String body=u.equals(show)?"<div class='bd'><iframe style='height:300px;width:100%' src='"+inner+"'></iframe></div>":
-                                "<div class='card-body'><ul><li><a onclick='document.body.style.backgroundColor=1'>Episódio 1</a></li><li><a onclick='parent.postMessage(22,&quot;*&quot;)'>Episódio 2</a></li></ul></div><script>document.querySelector('a').click()</script>";
-                            if(u.equals(show))body="<script>addEventListener('message',e=>{if(e.data===22)document.title='series-ok'})</script>"+body;
+                        if(u.equals(show)||u.equals(next)||u.equals(last)){
+                            String link=u.equals(show)?next:u.equals(next)?last:"";
+                            String body=fixture.replace("class='bd'","class='player-area'").replace("</body></html>","<div class='controles'><a href='"+link+"'> PRÓXIMO </a></div><div class='servers-list'><div class='server locked'>Indisponível</div><div class='server'>Teste</div></div></body></html>");
+                            if(u.equals(next))body=body.replace("muted loop","muted");
                             return new android.webkit.WebResourceResponse("text/html","UTF-8",new java.io.ByteArrayInputStream(body.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
                         }
                         return super.shouldInterceptRequest(view,request);
                     }
                 });web.loadUrl(show);
             });
-            if(!eventually(web,"location.href==='"+show+"'&&!!document.querySelector('[data-cl-target]')&&document.readyState==='complete'",10))throw new Exception("Series fixture missing");
-            SystemClock.sleep(1600);runOnMainSync(screen::skip);
-            if(!eventually(web,"document.title==='series-ok'",7))throw new Exception("Embedded sequence failed");
-            result.putString("series","SERIES_OK");
+            if(!eventually(web,"location.href==='"+show+"'&&!!document.querySelector('[data-cl-target]')&&window.__cl14.menu[1].length===1&&window.__cl14.link()==='"+next+"'",12))throw new Exception("Pobreflix player missing");
+            SystemClock.sleep(1500);runOnMainSync(()->screen.nextButton.performClick());
+            if(!eventually(web,"location.href==='"+next+"'",7))throw new Exception("Pobreflix next button failed");
+            if(!eventually(web,"location.href==='"+last+"'",18))throw new Exception("Pobreflix auto failed");
+            result.putString("series","POBREFLIX_NEXT_AUTO_OK");
             runOnMainSync(screen::finish);waitForIdleSync();
             result.putString("summary","CINELIVRE_SMOKE_OK");
             finish(Activity.RESULT_OK,result);

@@ -64,12 +64,12 @@ public class MainActivity extends Activity {
         android.util.Log.e("CineLivre","TV startup",failure);
         recovery=true;ticket++;
         LinearLayout box=vertical();box.setGravity(Gravity.CENTER);box.setBackgroundColor(BG);
-        box.addView(text("CineLivre TV 1.6",26,FG,true));gap(box,10);
+        box.addView(text("CineLivre TV 1.7",26,FG,true));gap(box,10);
         box.addView(text("O catálogo não iniciou. Você pode abrir uma fonte diretamente.",16,FG,false));
         box.addView(text("TV-01 • "+failure.getClass().getSimpleName()+" • Android "+Build.VERSION.RELEASE,15,MUTED,false));
         gap(box,14);
         Button retry=button("Tentar novamente",this::recreate);box.addView(retry);
-        box.addView(button("GoFilmes",()->openWeb(SiteCatalog.HOME,"GoFilmes")));
+        box.addView(button("Pobreflix",()->openWeb(SiteCatalog.HOME,"Pobreflix")));
         box.addView(button("Animes Online",()->openWeb(SiteCatalog.ANIME,"Animes Online")));
         setContentView(box);retry.requestFocus();
     }
@@ -215,7 +215,7 @@ public class MainActivity extends Activity {
         }
         filterGroup.addView(filters);arrangeHeader();
         LinearLayout meta=new LinearLayout(this);meta.setGravity(Gravity.CENTER_VERTICAL);
-        section=text("GoFilmes",15,FG,true);section.setSingleLine();section.setEllipsize(TextUtils.TruncateAt.END);
+        section=text("Pobreflix",15,FG,true);section.setSingleLine();section.setEllipsize(TextUtils.TruncateAt.END);
         meta.addView(section,new LinearLayout.LayoutParams(0,-2,1));
         TextView refresh=action("Atualizar",RED,this::refresh);refresh.setBackgroundColor(BG);
         refresh.setPadding(dp(8),0,0,0);meta.addView(refresh);panel.addView(meta,new LinearLayout.LayoutParams(-1,dp(39)));
@@ -307,7 +307,7 @@ public class MainActivity extends Activity {
         if(q.equals(lastQuery)&&!current.isEmpty())return;
         lastQuery=q;
         filter=q.isEmpty()?baseSection:"Busca";paintTabs();
-        loadPage(q.isEmpty()?address(baseSection):animeTab()?SiteCatalog.query(q).replace(SiteCatalog.HOME,SiteCatalog.ANIME):SiteCatalog.query(q),false);
+        loadPage(q.isEmpty()?address(baseSection):animeTab()?SiteCatalog.query(q).replace(SiteCatalog.HOME+"buscar/?q=",SiteCatalog.ANIME+"?s=").replace(SiteCatalog.HOME,SiteCatalog.ANIME):SiteCatalog.query(q),false);
     }
     void openCatalog(String url,String tab){
         if(!online)current.clear();
@@ -336,7 +336,7 @@ public class MainActivity extends Activity {
         final JSONArray[] pages=new JSONArray[2];final int[] done={0};
         final String[] issues={"",""};
         for(int n=0;n<2;n++){
-            final int k=n;String target=k==0?url:url.replace(SiteCatalog.HOME,SiteCatalog.ANIME);
+            final int k=n;String target=k==0?url:url.replace(SiteCatalog.HOME+"buscar/?q=",SiteCatalog.ANIME+"?s=").replace(SiteCatalog.HOME,SiteCatalog.ANIME);
             net.execute(()->{
                 JSONArray tmp=null;String issue="";
                 try{tmp=SourceImporter.fetch(target,"").entries;}
@@ -360,7 +360,7 @@ public class MainActivity extends Activity {
                     render();
                     if(!busy&&(!issues[0].isEmpty()||!issues[1].isEmpty())){
                         int bad=issues[0].isEmpty()?1:0;
-                        String u=bad==0?url:url.replace(SiteCatalog.HOME,SiteCatalog.ANIME);
+                        String u=bad==0?url:url.replace(SiteCatalog.HOME+"buscar/?q=",SiteCatalog.ANIME+"?s=").replace(SiteCatalog.HOME,SiteCatalog.ANIME);
                         if(current.isEmpty()){
                             notice.setVisibility(View.VISIBLE);message.setText((issues[0]+" "+issues[1]).trim());
                             tryAgain.setVisibility(View.VISIBLE);tryAgain.setOnClickListener(v->refresh());
@@ -374,7 +374,8 @@ public class MainActivity extends Activity {
     void loadPage(String url,boolean append){
         if(!SiteCatalog.owns(url))return;
         int id=++ticket;
-        if(!append&&baseSection.equals("Início")&&genre==0&&(url.equals(SiteCatalog.HOME)||url.startsWith(SiteCatalog.HOME+"?s="))){
+        if(!append&&genre>0&&!animeTab()&&!SiteCatalog.anime(url)){busy=false;loading.setVisibility(View.GONE);pageUrl=retryUrl=url;openWeb(url,Genres.names[genre]);return;}
+        if(!append&&baseSection.equals("Início")&&genre==0&&(url.equals(SiteCatalog.HOME)||url.startsWith(SiteCatalog.HOME+"buscar/?q="))){
             combined(url,id);return;
         }
         if(!append){
@@ -497,6 +498,7 @@ public class MainActivity extends Activity {
         hideKeyboard();
         Intent i=new Intent(this,WebPlayerActivity.class);
         i.putExtra(WebPlayerActivity.URL,url).putExtra(WebPlayerActivity.NAME,name);
+        if(genre>0&&!animeTab()&&(url.equals(SiteCatalog.MOVIES)||url.equals(SiteCatalog.SERIES)))i.putExtra("genre",Genres.names[genre]);
         startActivityForResult(i,SITE);
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
@@ -524,18 +526,18 @@ public class MainActivity extends Activity {
     }
     void sources(){
         new AlertDialog.Builder(this).setTitle("Fontes e reprodução").setItems(new String[]{
-            "Atualizar as duas fontes","Abrir site no app","Importar endereço","Adicionar vídeo ou episódio","Minha lista","Sobre o CineLivre","GoFilmes","Animes Online","Avanço automático • "+(prefs.getBoolean("auto",true)?"ativado":"desativado")
+            "Atualizar as duas fontes","Abrir site no app","Importar endereço","Adicionar vídeo ou episódio","Minha lista","Sobre o CineLivre","Pobreflix","Animes Online","Avanço automático • "+(prefs.getBoolean("auto",true)?"ativado":"desativado")
         },(d,w)->{
             if(w==0)select("Início");
-            if(w==6)openWeb(SiteCatalog.HOME,"GoFilmes");
+            if(w==6)openWeb(SiteCatalog.HOME,"Pobreflix");
             if(w==7)select("Animes");
             if(w==8){boolean enabled=!prefs.getBoolean("auto",true);prefs.edit().putBoolean("auto",enabled).apply();toast(enabled?"Avanço automático ativado":"Avanço automático desativado");}
             if(w==1)openWeb(online?pageUrl:SiteCatalog.HOME,SiteCatalog.brand(online?pageUrl:SiteCatalog.HOME));
             if(w==2)importDialog();
             if(w==3)addDialog();
             if(w==4)local(LIBRARY);
-            if(w==5)new AlertDialog.Builder(this).setTitle(tv?"CineLivre TV 1.6":"CineLivre 1.6").setMessage(
-                "As capas e os títulos são lidos do GoFilmes e do Animes Online. A reprodução web usa o player do site e depende dos servidores externos. Use apenas fontes que você tenha autorização para acessar.\n\nOs favoritos e o histórico ficam neste aparelho. Os exemplos de Minha lista são obras da Blender Foundation. Créditos em Detalhes.\n\nstudio.blender.org/films/\ncreativecommons.org/licenses/by/3.0/\n\nAnálise de HTML com jsoup, licença MIT.").setPositiveButton("OK",null).show();
+            if(w==5)new AlertDialog.Builder(this).setTitle(tv?"CineLivre TV 1.7":"CineLivre 1.7").setMessage(
+                "As capas e os títulos são lidos do Pobreflix e do Animes Online. A reprodução web usa o player do site e depende dos servidores externos. Use apenas fontes que você tenha autorização para acessar.\n\nOs favoritos e o histórico ficam neste aparelho. Os exemplos de Minha lista são obras da Blender Foundation. Créditos em Detalhes.\n\nstudio.blender.org/films/\ncreativecommons.org/licenses/by/3.0/\n\nAnálise de HTML com jsoup, licença MIT.").setPositiveButton("OK",null).show();
         }).show();
     }
     EditText field(LinearLayout l,String hint){EditText e=new EditText(this);e.setHint(hint);e.setSingleLine(true);l.addView(e);return e;}
@@ -548,8 +550,8 @@ public class MainActivity extends Activity {
     void importDialog(){
         if(importing){toast("Já existe uma importação em andamento.");return;}
         LinearLayout l=vertical();l.setPadding(dp(20),dp(8),dp(20),dp(8));
-        addText(l,"Cole a página do GoFilmes, do Animes Online ou um link HTTPS de JSON, M3U, M3U8 ou MP4.",14,MUTED,false);
-        EditText url=field(l,"https://gofilmes.skin/");url.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        addText(l,"Cole a página do Pobreflix, do Animes Online ou um link HTTPS de JSON, M3U, M3U8 ou MP4.",14,MUTED,false);
+        EditText url=field(l,"https://www.pobreflixtv.poker/");url.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
         EditText title=field(l,"Título (opcional, para um vídeo)");
         CheckBox agree=new CheckBox(this);agree.setText("Tenho autorização para acessar esta fonte.");l.addView(agree);
         AlertDialog d=new AlertDialog.Builder(this).setTitle("Importar fonte").setView(l).setNegativeButton("Cancelar",null).setPositiveButton("Importar",null).create();

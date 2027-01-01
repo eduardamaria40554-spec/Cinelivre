@@ -7,15 +7,16 @@
     for(const a of document.querySelectorAll('a[href]')){
         const href=a.href;
         if(href.length>2400)continue;
-        if(/^\/(filme|serie|anime|episodio)\/[^/]+\/?$/i.test(a.pathname)){
+        if(/^\/((filmes|series|episodios)\/online|anime|episodio)\/[^/]+\/?$/i.test(a.pathname)){
             if(count++>=180)break;
-            const card=a.closest('article,.result-item,.post,.movie,.item,li')||a;
+            if(a.matches('.coolButton'))continue;
+            const card=a.matches('.block')?a:a.closest('article,.result-item,.post,.movie,.item,li')||a;
             const n=add(out,'article','post',''), img=card.querySelector('img'), label=card.querySelector('.entry-title,h2,h3,.title');
             add(n,'h2','entry-title',label?.textContent || a.title || a.textContent.trim() || img?.alt);
-            add(n,'span','year',card.querySelector('.year,.date,time')?.textContent);
+            add(n,'span','year',card.querySelector('.year,.date,time,.info p')?.textContent);
             if(img){let i=add(n,'img','','');i.dataset.src=(img.dataset.src||img.dataset.lazySrc||img.currentSrc||img.src||'').slice(0,1200);}
             add(n,'a','lnk-blk','').href=href;
-        }else if(a.rel==='next'||a.classList.contains('next')||a.classList.contains('page-link')||/^pr[oó]xim[oa]$/i.test(a.innerText.trim())){
+        }else if(a.hasAttribute('data-page')||a.rel==='next'||a.classList.contains('next')||a.classList.contains('page-link')||/^pr[oó]xim[oa]$/i.test(a.innerText.trim())){
             const n=add(out,'a','page-link',a.textContent);n.href=href;if(a.rel==='next')n.rel='next';
         }
     }
