@@ -48,10 +48,11 @@ public final class SmokeRunner extends Instrumentation {
         sendPointerSync(MotionEvent.obtain(t,t,MotionEvent.ACTION_DOWN,x,y,0));SystemClock.sleep(75);
         sendPointerSync(MotionEvent.obtain(t,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,x,y,0));
     }
+    void stage(String name){Bundle b=new Bundle();b.putString("stage",name);sendStatus(1,b);}
     @Override public void onStart(){
         Bundle result=new Bundle();
         try{
-            MainActivity home=(MainActivity)startActivitySync(new Intent(getTargetContext(),MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            stage("catalog");MainActivity home=(MainActivity)startActivitySync(new Intent(getTargetContext(),MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             waitForIdleSync();
             final AtomicInteger count=new AtomicInteger();
             final AtomicReference<MainActivity.Item> movie=new AtomicReference<>();
@@ -72,6 +73,7 @@ public final class SmokeRunner extends Instrumentation {
                 SourceImporter.Result fixture=SiteCatalog.parse("<article><h2>Exemplo</h2><a href='/filmes/online/assistir-teste-online/'></a></article>",SiteCatalog.HOME);
                 runOnMainSync(()->{home.ticket++;home.applyPage(fixture,false);});waitForIdleSync();
             }
+            runOnMainSync(()->home.ticket++);
             AtomicReference<Throwable> failure=new AtomicReference<>();
             runOnMainSync(()->{
                 try{
@@ -93,7 +95,7 @@ public final class SmokeRunner extends Instrumentation {
             if(failure.get()!=null)throw failure.get();
             result.putString("filters","FILTERS_OK");
             final String page=movie.get()==null?SiteCatalog.HOME:movie.get().url;
-            WebPlayerActivity screen=(WebPlayerActivity)startActivitySync(new Intent(getTargetContext(),WebPlayerActivity.class)
+            stage("open");WebPlayerActivity screen=(WebPlayerActivity)startActivitySync(new Intent(getTargetContext(),WebPlayerActivity.class)
                     .putExtra("page",page).putExtra("name","Teste").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             WebView web=screen.web;
             if(web==null)throw new Exception("WebView unavailable");
@@ -102,7 +104,7 @@ public final class SmokeRunner extends Instrumentation {
                 result.putBoolean("live_embedded_player",actual);
                 result.putString("page_status",evaluate(web,"[document.readyState,document.querySelectorAll('iframe').length,document.querySelectorAll('.bd > iframe').length,!!document.querySelector('.bd>iframe[data-cl-target]')]"));
             }
-            runOnMainSync(()->web.stopLoading());
+            stage("fixture");runOnMainSync(()->web.stopLoading());
             SystemClock.sleep(450);
             int before=screen.blocked.get();
             String fixture="<html><head><meta name='viewport' content='width=device-width, initial-scale=1'></head><body>"+
@@ -143,7 +145,7 @@ public final class SmokeRunner extends Instrumentation {
             evaluate(web,"window.__cl14.command('select',0)");
             if(!eventually(web,"document.title==='720p'",3))throw new Exception("Override");
             result.putString("servers","AUTO_MANUAL_OK");
-            String first=SiteCatalog.ANIME+"episodio/demo-episodio-1/";
+            stage("anime");String first=SiteCatalog.ANIME+"episodio/demo-episodio-1/";
             String second=SiteCatalog.ANIME+"episodio/demo-episodio-2/";
             String third=SiteCatalog.ANIME+"episodio/demo-episodio-3/";
             runOnMainSync(()->{
@@ -175,7 +177,7 @@ public final class SmokeRunner extends Instrumentation {
             result.putString("manual","NEXT_OK");
             if(!eventually(web,"location.href==='"+third+"'",18))throw new Exception("Auto next failed "+evaluate(web,"[location.href,("+probe+")?.currentTime,("+probe+")?.ended,("+probe+")?.paused]"));
             result.putString("automatic","AUTO_OK");
-            String show=SiteCatalog.HOME+"episodios/online/demo-1x1-dublado-101/";
+            stage("series");String show=SiteCatalog.HOME+"episodios/online/demo-1x1-dublado-101/";
             String next=SiteCatalog.HOME+"episodios/online/demo-1x2-dublado-102/";
             String last=SiteCatalog.HOME+"episodios/online/demo-1x3-dublado-103/";
             runOnMainSync(()->{

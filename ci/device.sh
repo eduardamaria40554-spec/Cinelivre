@@ -69,7 +69,13 @@ if [[ "${TV_SYSTEM:-}" == 'true' ]]; then
   start_check LEANBACK_LAUNCHER
   adb install -r -t app-universal-debug-androidTest.apk
   runner=$(adb shell pm list instrumentation | sed -n 's/^instrumentation:\([^ ]*SmokeRunner\).*/\1/p' | tr -d '\r' | head -1)
+  adb shell am force-stop "$pkg"
+  adb shell logcat -c
   timeout 150 adb shell am instrument -w -r "$runner" | tee "$RUNNER_TEMP/tv.log"
+  if grep -q 'Process crashed' "$RUNNER_TEMP/tv.log"; then
+    adb shell dumpsys activity exit-info "$pkg" | head -60
+    adb logcat -d -b all | grep -Ei 'cinelivre|killing|fatal signal|lowmemory|lmkd|AndroidRuntime|am_crash|am_anr' | tail -60
+  fi
   if ! grep -q CINELIVRE_SMOKE_OK "$RUNNER_TEMP/tv.log"; then adb logcat -d -b crash | tail -65; adb logcat -d -s ActivityManager:E chromium:E CineLivre:E | tail -25; fi
   adb shell svc wifi disable || true
   adb shell svc data disable || true
